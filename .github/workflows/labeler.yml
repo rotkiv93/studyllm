@@ -1,17 +1,16 @@
 name: Labeler
 
-# pull_request_target so forks get labels too. Safe because it never checks out or runs PR code;
-# actions/labeler only reads the list of changed paths via the API.
+# `pull_request`, not `pull_request_target`: GitHub blocks the latter by default on public repositories,
+# which ended every run in `startup_failure`. A fork's token is read-only here, so forks are skipped.
 on:
-  pull_request_target:
+  pull_request:
 
 permissions:
   contents: read
 
 jobs:
   label:
-    # Dependabot labels its own PRs, and runs it triggers have been ending in `startup_failure`.
-    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
