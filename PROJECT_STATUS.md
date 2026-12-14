@@ -527,7 +527,8 @@ any future OAuth remote-HTTP server, even though Google no longer uses that path
 - `dependency-review` needs the repo's **Dependency graph** enabled (Settings → Security) — until it is,
   that job fails with "not supported on this repository".
 - `.github/workflows/labeler.yml` + `.github/labeler.yml`: auto-labels PRs by path
-  (`frontend`/`rust`/`ci`/`docs`/`deps`). `.github/dependabot.yml`: weekly npm/cargo/Actions updates with
+  (`frontend`/`rust`/`ci`/`docs`/`deps`). Runs on
+  `pull_request` (GitHub blocks `pull_request_target` by default on public repos), so PRs from forks aren't labelled. `.github/dependabot.yml`: weekly npm/cargo/Actions updates with
   `build`/`ci` Conventional Commit prefixes; max 3 open PRs per ecosystem, minor/patch grouped, semver-major of npm/cargo
   deps **ignored** (upgrade by hand), all Actions updates in one grouped PR. `.github/pull_request_template.md` holds the
   pre-merge checklist.
