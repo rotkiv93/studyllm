@@ -10,7 +10,6 @@ export const courseEn: Record<keyof typeof courseEs, string> = {
   ...lessonsEn,
   ...modulesEn,
   // ── Shell ──────────────────────────────────────────────────────────
-  "nav.course": "Course",
   "mode.chat": "Chat",
   "mode.course": "Course",
   "mode.label": "App mode",

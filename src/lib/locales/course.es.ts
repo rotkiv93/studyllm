@@ -14,7 +14,6 @@ export const courseEs = {
   ...lessonsEs,
   ...modulesEs,
   // ── Shell ──────────────────────────────────────────────────────────
-  "nav.course": "Curso",
   "mode.chat": "Chat",
   "mode.course": "Curso",
   "mode.label": "Modo de la aplicación",

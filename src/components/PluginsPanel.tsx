@@ -9,16 +9,14 @@ import { getToolPermission, parseToolPermissions, type McpToolInfo, type ToolPer
 import { onOAuthProgress, type OAuthProgressPhase } from "../lib/oauth";
 import { IconPlug } from "./icons";
 import { useT, type MessageKey } from "../lib/i18n";
-import { useEscapeClose } from "../lib/useEscapeClose";
 
-interface Props {
+export interface PluginsBodyProps {
   connectors: OAuthConnector[];
   servers: McpServerRow[];
   toolsByServer: Record<string, McpToolInfo[]>;
   onUpdateServer: (id: string, patch: { tool_permissions_json: string }) => Promise<void>;
   onConnect: (connector: OAuthConnector) => Promise<void>;
   onDisconnect: (serverIds: string[]) => Promise<void>;
-  onClose: () => void;
 }
 
 function describeError(err: unknown): string {
@@ -222,17 +220,16 @@ function ToolsPanel({
   );
 }
 
-export function PluginsPanel({
+/** The "Accounts" tab of the Connections panel: one card per account that can be signed in to. */
+export function PluginsBody({
   connectors,
   servers,
   toolsByServer,
   onUpdateServer,
   onConnect,
   onDisconnect,
-  onClose,
-}: Props) {
+}: PluginsBodyProps) {
   const t = useT();
-  useEscapeClose(onClose);
   const [busyConnectorId, setBusyConnectorId] = useState<string | null>(null);
   const [phaseByConnector, setPhaseByConnector] = useState<Record<string, OAuthProgressPhase>>({});
   const [errorByConnector, setErrorByConnector] = useState<Record<string, string>>({});
@@ -296,163 +293,150 @@ export function PluginsPanel({
   }
 
   return (
-    <div className="settings-overlay">
-      <div className="settings-panel settings-panel-wide settings-panel-tall">
-        <div className="settings-header">
-          <h2>
-            {t("plugins.title")} <span className="settings-header-term">{t("plugins.titleTerm")}</span>
-          </h2>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
-            {t("common.close")}
-          </button>
-        </div>
+    <ul className="plugin-list">
+      {connectors.map((connector) => {
+        const connectedTargets = connector.targets.filter((target) =>
+          servers.some((s) => s.id === target.serverId),
+        );
+        const isConnected = connectedTargets.length > 0;
+        const isBusy = busyConnectorId === connector.id;
+        const phase = phaseByConnector[connector.id];
+        const errorMessage = errorByConnector[connector.id];
+        const hasError = !isBusy && (phase === "error" || !!errorMessage);
+        const liveCount = connectedTargets.filter((target) => target.serverId in toolsByServer).length;
+        const needsReconnect = isConnected && liveCount < connectedTargets.length;
+        const status: "connected" | "reconnect" | "off" = !isConnected
+          ? "off"
+          : needsReconnect || hasError
+            ? "reconnect"
+            : "connected";
 
-        <ul className="plugin-list">
-          {connectors.map((connector) => {
-            const connectedTargets = connector.targets.filter((target) =>
-              servers.some((s) => s.id === target.serverId),
-            );
-            const isConnected = connectedTargets.length > 0;
-            const isBusy = busyConnectorId === connector.id;
-            const phase = phaseByConnector[connector.id];
-            const errorMessage = errorByConnector[connector.id];
-            const hasError = !isBusy && (phase === "error" || !!errorMessage);
-            const liveCount = connectedTargets.filter((target) => target.serverId in toolsByServer).length;
-            const needsReconnect = isConnected && liveCount < connectedTargets.length;
-            const status: "connected" | "reconnect" | "off" = !isConnected
-              ? "off"
-              : needsReconnect || hasError
-                ? "reconnect"
-                : "connected";
+        const selectedTarget = connector.targets.find((target) => target.serverId === openService);
+        const selectedServer = selectedTarget && servers.find((s) => s.id === selectedTarget.serverId);
 
-            const selectedTarget = connector.targets.find((target) => target.serverId === openService);
-            const selectedServer = selectedTarget && servers.find((s) => s.id === selectedTarget.serverId);
-
-            return (
-              <li key={connector.id} className={`pl-card pl-card-${status}`}>
-                <div className="pl-card-head">
-                  <span className="pl-card-avatar" aria-hidden="true">
-                    <IconPlug size={20} />
+        return (
+          <li key={connector.id} className={`pl-card pl-card-${status}`}>
+            <div className="pl-card-head">
+              <span className="pl-card-avatar" aria-hidden="true">
+                <IconPlug size={20} />
+              </span>
+              <div className="pl-card-title">
+                <div className="pl-card-name">
+                  <strong>{connector.displayName}</strong>
+                  <span className={`pl-status pl-status-${status}`}>
+                    <span className="pl-status-dot" aria-hidden="true" />
+                    {t(`plugins.status.${status}` as MessageKey)}
                   </span>
-                  <div className="pl-card-title">
-                    <div className="pl-card-name">
-                      <strong>{connector.displayName}</strong>
-                      <span className={`pl-status pl-status-${status}`}>
-                        <span className="pl-status-dot" aria-hidden="true" />
-                        {t(`plugins.status.${status}` as MessageKey)}
+                </div>
+                <p className="plugin-row-desc" title={t(connectorDescriptionKey(connector.id))}>
+                  {t(connectorDescriptionKey(connector.id))}
+                </p>
+              </div>
+              <div className="pl-card-actions">
+                {isConnected && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm pl-disconnect"
+                    disabled={isBusy}
+                    onClick={() =>
+                      handleDisconnect(
+                        connector,
+                        connectedTargets.map((target) => target.serverId),
+                      )
+                    }
+                  >
+                    {t("plugins.disconnect")}
+                  </button>
+                )}
+                {(!isConnected || status === "reconnect") && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={isBusy}
+                    onClick={() => handleConnect(connector)}
+                  >
+                    {isBusy
+                      ? t("plugins.connecting")
+                      : isConnected
+                        ? t("plugins.reconnect")
+                        : t(`plugins.connect.${connector.id}` as MessageKey)}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {isBusy && phase && <p className="settings-hint">{t(PHASE_LABEL_KEY[phase])}</p>}
+            {hasError && <p className="error">{errorMessage || t("plugins.connectFailed")}</p>}
+            {status === "reconnect" && !isBusy && !hasError && <p className="pl-banner">{t("plugins.notLive")}</p>}
+
+            <div className="pl-tiles">
+              {connector.targets.map((target) => {
+                const server = servers.find((s) => s.id === target.serverId);
+                const tools = server ? (toolsByServer[server.id] ?? cachedTools(server)) : [];
+                const permissions = server ? parseToolPermissions(server.tool_permissions_json) : {};
+                const offCount = tools.filter((tool) => getToolPermission(permissions, tool.name) === "deny").length;
+                const allOff = tools.length > 0 && offCount === tools.length;
+                const live = !!server && server.id in toolsByServer;
+                const selected = openService === target.serverId;
+                const toggleOpen = () => server && setOpenService(selected ? null : target.serverId);
+                return (
+                  <div
+                    key={target.serverId}
+                    role="button"
+                    tabIndex={server ? 0 : -1}
+                    aria-expanded={selected}
+                    className={`pl-tile${server ? "" : " pl-tile-locked"}${selected ? " pl-tile-selected" : ""}${allOff ? " pl-tile-off" : ""}`}
+                    onClick={toggleOpen}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        toggleOpen();
+                      }
+                    }}
+                  >
+                    <span className="pl-tile-icon" aria-hidden="true">
+                      {SERVICE_ICONS[target.provider]}
+                    </span>
+                    <div className="pl-tile-text">
+                      <span className="pl-tile-name">{target.name}</span>
+                      <span className="pl-tile-meta">
+                        {server ? (
+                          <>
+                            <span className={`pl-dot ${live ? "pl-dot-live" : "pl-dot-down"}`} aria-hidden="true" />
+                            {allOff
+                              ? t("plugins.serviceOff")
+                              : t("plugins.toolsCount", { count: tools.length - offCount })}
+                          </>
+                        ) : (
+                          t("plugins.tileLocked")
+                        )}
                       </span>
                     </div>
-                    <p className="plugin-row-desc" title={t(connectorDescriptionKey(connector.id))}>
-                      {t(connectorDescriptionKey(connector.id))}
-                    </p>
-                  </div>
-                  <div className="pl-card-actions">
-                    {isConnected && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm pl-disconnect"
-                        disabled={isBusy}
-                        onClick={() =>
-                          handleDisconnect(
-                            connector,
-                            connectedTargets.map((target) => target.serverId),
-                          )
-                        }
-                      >
-                        {t("plugins.disconnect")}
-                      </button>
-                    )}
-                    {(!isConnected || status === "reconnect") && (
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        disabled={isBusy}
-                        onClick={() => handleConnect(connector)}
-                      >
-                        {isBusy
-                          ? t("plugins.connecting")
-                          : isConnected
-                            ? t("plugins.reconnect")
-                            : t(`plugins.connect.${connector.id}` as MessageKey)}
-                      </button>
+                    {server && (
+                      <Switch
+                        checked={!allOff}
+                        label={allOff ? t("plugins.enableAll") : t("plugins.disableAll")}
+                        onChange={() => toggleService(server, tools)}
+                      />
                     )}
                   </div>
-                </div>
+                );
+              })}
+            </div>
 
-                {isBusy && phase && <p className="settings-hint">{t(PHASE_LABEL_KEY[phase])}</p>}
-                {hasError && <p className="error">{errorMessage || t("plugins.connectFailed")}</p>}
-                {status === "reconnect" && !isBusy && !hasError && <p className="pl-banner">{t("plugins.notLive")}</p>}
+            {selectedTarget && selectedServer && (
+              <ToolsPanel
+                target={selectedTarget}
+                server={selectedServer}
+                tools={toolsByServer[selectedServer.id] ?? cachedTools(selectedServer)}
+                onSetMode={(toolName, mode) => setToolMode(selectedServer, toolName, mode)}
+              />
+            )}
 
-                <div className="pl-tiles">
-                  {connector.targets.map((target) => {
-                    const server = servers.find((s) => s.id === target.serverId);
-                    const tools = server ? (toolsByServer[server.id] ?? cachedTools(server)) : [];
-                    const permissions = server ? parseToolPermissions(server.tool_permissions_json) : {};
-                    const offCount = tools.filter((tool) => getToolPermission(permissions, tool.name) === "deny").length;
-                    const allOff = tools.length > 0 && offCount === tools.length;
-                    const live = !!server && server.id in toolsByServer;
-                    const selected = openService === target.serverId;
-                    const toggleOpen = () => server && setOpenService(selected ? null : target.serverId);
-                    return (
-                      <div
-                        key={target.serverId}
-                        role="button"
-                        tabIndex={server ? 0 : -1}
-                        aria-expanded={selected}
-                        className={`pl-tile${server ? "" : " pl-tile-locked"}${selected ? " pl-tile-selected" : ""}${allOff ? " pl-tile-off" : ""}`}
-                        onClick={toggleOpen}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            toggleOpen();
-                          }
-                        }}
-                      >
-                        <span className="pl-tile-icon" aria-hidden="true">
-                          {SERVICE_ICONS[target.provider]}
-                        </span>
-                        <div className="pl-tile-text">
-                          <span className="pl-tile-name">{target.name}</span>
-                          <span className="pl-tile-meta">
-                            {server ? (
-                              <>
-                                <span className={`pl-dot ${live ? "pl-dot-live" : "pl-dot-down"}`} aria-hidden="true" />
-                                {allOff
-                                  ? t("plugins.serviceOff")
-                                  : t("plugins.toolsCount", { count: tools.length - offCount })}
-                              </>
-                            ) : (
-                              t("plugins.tileLocked")
-                            )}
-                          </span>
-                        </div>
-                        {server && (
-                          <Switch
-                            checked={!allOff}
-                            label={allOff ? t("plugins.enableAll") : t("plugins.disableAll")}
-                            onChange={() => toggleService(server, tools)}
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {selectedTarget && selectedServer && (
-                  <ToolsPanel
-                    target={selectedTarget}
-                    server={selectedServer}
-                    tools={toolsByServer[selectedServer.id] ?? cachedTools(selectedServer)}
-                    onSetMode={(toolName, mode) => setToolMode(selectedServer, toolName, mode)}
-                  />
-                )}
-
-                <GoogleSetupInstructions />
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-    </div>
+            <GoogleSetupInstructions />
+          </li>
+        );
+      })}
+    </ul>
   );
 }

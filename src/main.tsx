@@ -4,6 +4,10 @@ import App from "./App";
 import { I18nProvider } from "./lib/i18n";
 import { appendCrashLog } from "./lib/crashlog";
 
+// The macOS window has no title bar of its own (tauri.conf.json), so the left bar leaves room for the
+// traffic lights.
+if (navigator.userAgent.includes("Macintosh")) document.documentElement.classList.add("platform-mac");
+
 window.addEventListener("error", (e) => {
   appendCrashLog(`frontend error: ${e.message} (${e.filename}:${e.lineno}:${e.colno})`).catch(() => {});
 });

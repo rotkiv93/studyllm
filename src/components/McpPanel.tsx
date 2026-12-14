@@ -16,6 +16,7 @@ import {
 } from "../lib/mcp";
 import { ToolPermissionRow } from "./ToolPermissionRow";
 import { McpMarketplace, type ResolvedInstall } from "./McpMarketplace";
+import { PluginsBody, type PluginsBodyProps } from "./PluginsPanel";
 import { trustTierLabelKey, type TrustTier } from "../lib/mcpCatalog";
 import { useT, type MessageKey } from "../lib/i18n";
 import { useEscapeClose } from "../lib/useEscapeClose";
@@ -52,9 +53,19 @@ interface Props {
   onEditFilesystemPath: (server: McpServerRow, newPath: string) => Promise<void>;
   onInstall: (resolved: ResolvedInstall) => Promise<void>;
   onClose: () => void;
+  /** Which tab to open on. */
+  initialTab?: ConnectionsTab;
+  /** What the Accounts tab needs (the OAuth "plugins"). */
+  accounts: PluginsBodyProps;
 }
 
-type PanelTab = "installed" | "discover";
+export type ConnectionsTab = "installed" | "discover" | "accounts";
+
+const TABS: { id: ConnectionsTab; key: MessageKey }[] = [
+  { id: "installed", key: "mcp.tab.installed" },
+  { id: "discover", key: "mcp.tab.discover" },
+  { id: "accounts", key: "mcp.tab.accounts" },
+];
 
 type Status = "stopped" | "starting" | "running" | "error";
 
@@ -287,10 +298,12 @@ export function McpPanel({
   onEditFilesystemPath,
   onInstall,
   onClose,
+  initialTab = "installed",
+  accounts,
 }: Props) {
   const t = useT();
   useEscapeClose(onClose);
-  const [tab, setTab] = useState<PanelTab>("installed");
+  const [tab, setTab] = useState<ConnectionsTab>(initialTab);
   const [statuses, setStatuses] = useState<Record<string, Status>>({});
   const [statusMessages, setStatusMessages] = useState<Record<string, string>>({});
   const [runtimeLog, setRuntimeLog] = useState<string | null>(null);
@@ -553,24 +566,18 @@ export function McpPanel({
         </div>
 
         <div className="mcp-tabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "installed"}
-            className={`mcp-tab-btn${tab === "installed" ? " mcp-tab-btn-active" : ""}`}
-            onClick={() => setTab("installed")}
-          >
-            {t("mcp.tab.installed")}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "discover"}
-            className={`mcp-tab-btn${tab === "discover" ? " mcp-tab-btn-active" : ""}`}
-            onClick={() => setTab("discover")}
-          >
-            {t("mcp.tab.discover")}
-          </button>
+          {TABS.map(({ id, key }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              className={`mcp-tab-btn${tab === id ? " mcp-tab-btn-active" : ""}`}
+              onClick={() => setTab(id)}
+            >
+              {t(key)}
+            </button>
+          ))}
         </div>
 
         {tab === "installed" ? (
@@ -606,8 +613,10 @@ export function McpPanel({
               )}
             </ul>
           </>
-        ) : (
+        ) : tab === "discover" ? (
           <McpMarketplace servers={servers} onInstall={onInstall} />
+        ) : (
+          <PluginsBody {...accounts} />
         )}
       </div>
     </div>

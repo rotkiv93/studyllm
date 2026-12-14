@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { CURATED_ENTRIES, CURATED_META, curatedInDisplayOrder, repairCuratedArgs } from "./curatedMcp";
+import {
+  CURATED_ASK_TOOLS,
+  CURATED_ENTRIES,
+  CURATED_META,
+  curatedInDisplayOrder,
+  initialToolPermissions,
+  isSeededAskTool,
+  repairCuratedArgs,
+} from "./curatedMcp";
 import { RESEARCH_TOOL_CATALOG_IDS } from "./researchModes";
 
 describe("repairCuratedArgs", () => {
@@ -24,6 +32,22 @@ describe("repairCuratedArgs", () => {
     const fetchEntry = CURATED_ENTRIES.find((e) => e.id === "curated:fetch");
     if (fetchEntry?.install.kind !== "uvx") throw new Error("Web Reader must stay a uvx install");
     expect(repairCuratedArgs("uvx", fetchEntry.install.args)).toBeNull();
+  });
+});
+
+describe("initial tool permissions", () => {
+  it("asks before MarkItDown converts anything, since it can read local files", () => {
+    expect(initialToolPermissions("curated:markitdown")).toEqual({ convert_to_markdown: "ask" });
+    expect(initialToolPermissions("curated:calculator")).toEqual({});
+  });
+
+  it("tells an install default apart from the student's own choice", () => {
+    expect(isSeededAskTool("MarkItDown", "convert_to_markdown")).toBe(true);
+    expect(isSeededAskTool("Filesystem", "write_file")).toBe(false);
+  });
+
+  it("only seeds tools for servers that are in the catalog", () => {
+    for (const id of Object.keys(CURATED_ASK_TOOLS)) expect(CURATED_META[id]).toBeDefined();
   });
 });
 

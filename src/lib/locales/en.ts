@@ -65,7 +65,6 @@ export const en: Messages = {
   "sidebar.expand": "Expand sidebar",
   "sidebar.collapse": "Collapse sidebar",
   "sidebar.newChat": "New chat",
-  "sidebar.conversations": "Conversations",
   "sidebar.conversationHistory": "Conversation history",
   "sidebar.empty": "Your conversations will show up here.",
   "sidebar.search": "Search chats",
@@ -84,8 +83,7 @@ export const en: Messages = {
 
   // ── Navigation destinations ────────────────────────────────────────
   "nav.providers": "Providers",
-  "nav.mcp": "Tools & Connections",
-  "nav.plugins": "Accounts (Plugins)",
+  "nav.connections": "Connections",
   "nav.diagnostics": "Diagnostics",
 
   // ── Tool call block ────────────────────────────────────────────────
@@ -203,7 +201,7 @@ export const en: Messages = {
 
   // Errors / notices
   "error.addProviderFirst": "Add at least one provider in Settings first.",
-  "error.researchNeedsTools": "Deep Research needs search tools running. Click \"Set up research tools\" in the Lab or switch it off.",
+  "error.researchNeedsTools": "Deep Research needs search tools running. Open the tools button next to the message box and click \"Set up research tools\", or switch it off.",
   "rag.error.noEmbedder": "No embedding model chosen yet. Pick one in Library → \"Embedding model\".",
   "rag.error.embedderMissing": "The embedding provider is missing or switched off. Pick another in Library → \"Embedding model\".",
   "rag.error.noKey": "No API key found for {provider}. Re-enter it in Providers.",
@@ -227,7 +225,7 @@ export const en: Messages = {
   "error.readFileFailed": "Couldn't read \"{name}\".",
   "error.roomForFiles": "Only {room} more file(s) fit — max {max} per message.",
   "error.clipboardFailed": "Couldn't copy to the clipboard.",
-  "error.connectGoogleFirst": "Connect your Google account in Plugins first to save to Google Docs.",
+  "error.connectGoogleFirst": "Connect your Google account in Connections → Accounts first to save to Google Docs.",
   "error.createGoogleDoc": "Couldn't create the Google Doc: {message}",
   "error.googleDocNoId": "Created a Google Doc but couldn't read its id back.",
   "error.googleDocAppend": "Created the doc, but couldn't add the text: {message}",
@@ -270,7 +268,7 @@ export const en: Messages = {
   "library.titleTerm": "(library)",
   "library.tab.documents": "Documents",
   "library.tab.embedding": "Embedding model",
-  "library.documentsHint": "Add your notes, PDFs, or papers. Each document is split into passages and turned into searchable “meaning” data so the assistant can pull the most relevant parts when you turn on “Your documents” in the Lab. Answers cite the passages they used.",
+  "library.documentsHint": "Add your notes, PDFs, or papers. Each document is split into passages and turned into searchable “meaning” data so the assistant can pull the most relevant parts when you turn on “Your documents” with the chat's tools button. Answers cite the passages they used.",
   "library.pickEmbeddingFirst":
     "Pick an embedding model in the “Embedding model” tab first — that’s how documents get indexed.",
   "library.addFileTitle": "Add a file ({formats})",
@@ -344,8 +342,6 @@ export const en: Messages = {
   "library.mapNeedMore": "At least two passages are needed to draw the map.",
 
   // ── Plugins / accounts panel ───────────────────────────────────────
-  "plugins.title": "Accounts",
-  "plugins.titleTerm": "(Plugins)",
   "plugins.hint":
     "Connect accounts so the assistant can use them, like a Google account for email and files. StudyLLM never sees your Google password — you sign in directly with Google.",
   "plugins.official": "Official",
@@ -515,7 +511,6 @@ export const en: Messages = {
   "lab.noModel": "No provider",
   "lab.system": "System instructions",
   "lab.temperature": "Creativity (temperature)",
-  "lab.tools": "Tools",
   "lab.advanced": "Advanced settings",
   "lab.tokens": "{count} tokens",
   "lab.topP": "Word variety",
@@ -526,6 +521,13 @@ export const en: Messages = {
   "lab.collapse": "Minimize the Lab",
   "lab.personaPlaceholder": "How the AI should behave. For example: you are a patient tutor…",
   "lab.docs": "Your documents",
+  "tools.count": "Tools: {count}",
+  "tools.button": "Tools for this reply",
+  "tools.manage": "Manage connections…",
+  "tools.none": "No servers connected yet.",
+  "tools.start": "Start",
+  "tools.stopped": "Stopped",
+  "tools.useInChat": "Use {name} in chat",
   "chat.emptyTitle": "Write your first message",
   "chat.emptySubtitle": "Ask anything or drag in a file. The AI's settings are in the bar on the right.",
 
@@ -543,10 +545,11 @@ export const en: Messages = {
     "An unverified tool from an independent developer — it can run code on this computer with your permissions.",
 
   // ── Tools & Connections panel (McpPanel) ───────────────────────────
-  "mcp.title": "Tools & Connections",
-  "mcp.titleTerm": "(MCP)",
+  "mcp.title": "Connections",
+  "mcp.titleTerm": "(MCP and plugins)",
   "mcp.tab.installed": "Installed",
   "mcp.tab.discover": "Discover",
+  "mcp.tab.accounts": "Accounts",
   "mcp.intro":
     "These give the assistant extra tools — like reading and writing files on this computer, or searching the web. (The technical name for them is “MCP servers.”) Only add ones you trust. Set a tool to “Ask every time” to approve each call, or “Deny” to hide it from the assistant entirely. Every allowed tool call is shown in the chat.",
   "mcp.legend.official": "Published by the tool's own makers.",
@@ -645,6 +648,18 @@ export const en: Messages = {
   "market.c.zotero.try": "List the papers in my library about nuclear deterrence and give me their citations.",
   "market.c.time.does": "Tells the current time in any city and converts between time zones.",
   "market.c.time.try": "If it’s 10:00 in Madrid, what time is it in Tokyo and in New York?",
+  "market.c.thinking.does": "Helps the model work through a hard problem step by step, revising as it goes.",
+  "market.c.thinking.try": "Plan step by step how to structure an essay on the Suez crisis.",
+  "market.c.calculator.does": "Does the arithmetic exactly, instead of letting the model guess at numbers.",
+  "market.c.calculator.try": "What is 17.5% of 2,340,000?",
+  "market.c.markitdown.does": "Turns a web page or a file (PDF, Word, slides) into text the model can read. Asks your permission before each conversion.",
+  "market.c.markitdown.try": "Convert https://en.wikipedia.org/wiki/Peace_of_Westphalia to text and summarise it.",
+  "market.c.context7.does": "Looks up current documentation for programming libraries.",
+  "market.c.context7.try": "How do I make a pivot table with the current version of pandas?",
+  "market.c.pubmed.does": "Searches medical and life-science papers, with abstracts and citations.",
+  "market.c.pubmed.try": "Find recent studies on sleep and memory in students.",
+  "market.c.tavily.does": "Web search built for AI assistants, with a free monthly allowance.",
+  "market.c.tavily.try": "What happened at the UN Security Council this week?",
   "market.c.notion.does": "Reads and edits your Notion pages and databases.",
   "market.c.notion.try": "Find my notes from the last meeting in Notion and make me a to-do list.",
   "market.c.github.does": "Searches repositories and reads GitHub issues and pull requests.",

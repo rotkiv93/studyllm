@@ -122,6 +122,10 @@
   --sidebar-search-width: 8.5rem;
   --play-panel-width: 320px;
   --play-rail-width: 3.4rem;
+  --titlebar-inset-top: 3rem;
+  --titlebar-inset-left: 5.25rem;
+  --window-inset-top: 1.25rem;
+  --tools-popover-width: 21rem;
 
   color-scheme: light;
   color: var(--color-text-primary);
@@ -4330,36 +4334,6 @@ li.marketplace-card:hover {
   margin: 0;
 }
 
-/* ── Top bar: [toggle + name] [ Chat | Course ] [balancing cell] ───────────── */
-.topbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-3);
-  flex-shrink: 0;
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-bg);
-}
-
-.topbar-left {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.topbar-brand {
-  font-size: var(--font-size-md);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-active));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
 /* Collapsed Course bar: just the lesson numbers, mirroring the chat sidebar's icon rail. */
 .course-sidebar.sidebar-collapsed .course-side-head,
 .course-sidebar.sidebar-collapsed .course-side-foot,
@@ -5952,21 +5926,6 @@ li.marketplace-card:hover {
   padding: 0;
 }
 
-.course-top h1 {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  font-size: var(--font-size-md);
-  color: var(--color-text-primary);
-}
-
-.course-sidebar.sidebar-collapsed .course-top h1 {
-  display: none;
-}
-
 /* The edit/copy buttons sit just under your bubble instead of taking a row inside it. */
 .message-user {
   position: relative;
@@ -6217,9 +6176,15 @@ li.marketplace-card:hover {
   border-bottom: 1px solid var(--color-border);
 }
 
-.side-head strong {
-  font-size: var(--font-size-base);
-  color: var(--color-text-primary);
+.side-head .mode-switch {
+  flex: 1;
+  min-width: 0;
+}
+
+.side-head .mode-switch-btn {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding-inline: var(--space-2);
 }
 
 .sidebar-body {
@@ -6251,12 +6216,55 @@ li.marketplace-card:hover {
 
 /* Collapsed: the same narrow rail as the Lab */
 .sidebar-collapsed .side-head {
+  flex-direction: column;
   justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+
+.sidebar-collapsed .side-head .mode-switch {
+  flex: none;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+}
+
+.sidebar-collapsed .side-head .mode-switch-btn {
+  width: 2.2rem;
+  height: 2.2rem;
   padding: 0;
 }
 
-.sidebar-collapsed .side-head strong {
+.sidebar-collapsed .side-head .mode-switch-label,
+.sidebar-collapsed .side-head .mode-switch-badge {
   display: none;
+}
+
+/* macOS: the traffic lights sit over the top of the left bar. Expanded, they share their strip with the
+   collapse button; collapsed, the rail is widened so they fit inside it. */
+.platform-mac {
+  --sidebar-width-collapsed: var(--titlebar-inset-left);
+}
+
+/* With no title bar, the other columns need their own breathing room under the window edge. */
+.platform-mac .main-panel,
+.platform-mac .play-panel {
+  padding-top: var(--window-inset-top);
+}
+
+.platform-mac .side-head {
+  position: relative;
+  padding-top: var(--titlebar-inset-top);
+  padding-bottom: var(--space-2);
+}
+
+.platform-mac .sidebar:not(.sidebar-collapsed) .side-head {
+  padding-inline: var(--space-3);
+}
+
+.platform-mac .sidebar:not(.sidebar-collapsed) .sidebar-toggle {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
 }
 
 .sidebar-collapsed .sidebar-body {
@@ -7577,4 +7585,78 @@ li.plugin-row {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+/* Composer tools picker: what the next reply may use */
+/* The popover is placed against the composer, not the button, so it stays inside a narrow window. */
+.composer {
+  position: relative;
+}
+
+.tools-picker {
+  flex-shrink: 0;
+}
+
+.tools-picker .composer-attach {
+  position: relative;
+}
+
+.tools-picker-on {
+  color: var(--color-accent);
+}
+
+.tools-picker-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 1rem;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  color: var(--color-text-on-accent);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1rem;
+}
+
+.tools-popover {
+  position: absolute;
+  bottom: calc(100% + var(--space-2));
+  left: 0;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: var(--tools-popover-width);
+  max-width: 100%;
+  max-height: min(26rem, 60vh);
+  overflow-y: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--font-size-sm);
+}
+
+.tools-popover > * {
+  flex-shrink: 0;
+}
+
+.tools-popover-servers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.tools-popover-servers .play-row-name {
+  min-width: 0;
+}
+
+.tools-popover-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

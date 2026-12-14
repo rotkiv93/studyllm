@@ -66,7 +66,6 @@ export const es = {
   "sidebar.expand": "Expandir barra lateral",
   "sidebar.collapse": "Contraer barra lateral",
   "sidebar.newChat": "Nuevo chat",
-  "sidebar.conversations": "Conversaciones",
   "sidebar.conversationHistory": "Historial de conversaciones",
   "sidebar.empty": "Tus conversaciones aparecerán aquí.",
   "sidebar.search": "Buscar chats",
@@ -85,8 +84,7 @@ export const es = {
 
   // ── Navigation destinations ────────────────────────────────────────
   "nav.providers": "Proveedores",
-  "nav.mcp": "Herramientas y conexiones",
-  "nav.plugins": "Cuentas (Plugins)",
+  "nav.connections": "Conexiones",
   "nav.diagnostics": "Diagnóstico",
 
   // ── Tool call block ────────────────────────────────────────────────
@@ -204,7 +202,7 @@ export const es = {
 
   // Errors / notices
   "error.addProviderFirst": "Añade al menos un proveedor en Ajustes primero.",
-  "error.researchNeedsTools": "La investigación profunda necesita herramientas de búsqueda en marcha. Pulsa «Configurar herramientas de investigación» en el Laboratorio o apaga el interruptor.",
+  "error.researchNeedsTools": "La investigación profunda necesita herramientas de búsqueda en marcha. Pulsa el botón de herramientas junto al cuadro de mensaje y elige «Configurar herramientas de investigación», o apaga el interruptor.",
   "rag.error.noEmbedder": "Aún no has elegido un modelo de embeddings. Elige uno en Biblioteca → «Modelo de embeddings».",
   "rag.error.embedderMissing": "El proveedor de embeddings no está o está desactivado. Elige otro en Biblioteca → «Modelo de embeddings».",
   "rag.error.noKey": "No hay clave de API para {provider}. Vuelve a introducirla en Proveedores.",
@@ -228,7 +226,7 @@ export const es = {
   "error.readFileFailed": "No se pudo leer «{name}».",
   "error.roomForFiles": "Solo caben {room} archivo(s) más — máximo {max} por mensaje.",
   "error.clipboardFailed": "No se pudo copiar al portapapeles.",
-  "error.connectGoogleFirst": "Conecta tu cuenta de Google en Cuentas (Plugins) para guardar en Google Docs.",
+  "error.connectGoogleFirst": "Conecta tu cuenta de Google en Conexiones → Cuentas para guardar en Google Docs.",
   "error.createGoogleDoc": "No se pudo crear el documento de Google: {message}",
   "error.googleDocNoId": "Se creó el documento de Google pero no se pudo leer su identificador.",
   "error.googleDocAppend": "Se creó el documento, pero no se pudo añadir el texto: {message}",
@@ -271,7 +269,7 @@ export const es = {
   "library.titleTerm": "(biblioteca)",
   "library.tab.documents": "Documentos",
   "library.tab.embedding": "Modelo de embeddings",
-  "library.documentsHint": "Añade tus apuntes, PDFs o artículos. Cada documento se divide en pasajes y se convierte en datos de «significado» que se pueden buscar, para que el asistente extraiga las partes más relevantes cuando actives «Tus documentos» en el Laboratorio. Las respuestas citan los pasajes que usaron.",
+  "library.documentsHint": "Añade tus apuntes, PDFs o artículos. Cada documento se divide en pasajes y se convierte en datos de «significado» que se pueden buscar, para que el asistente extraiga las partes más relevantes cuando actives «Tus documentos» con el botón de herramientas del chat. Las respuestas citan los pasajes que usaron.",
   "library.pickEmbeddingFirst":
     "Elige primero un modelo de embeddings en la pestaña «Modelo de embeddings»: así es como se indexan los documentos.",
   "library.addFileTitle": "Añadir un archivo ({formats})",
@@ -345,8 +343,6 @@ export const es = {
   "library.mapNeedMore": "Hacen falta al menos dos pasajes para dibujar el mapa.",
 
   // ── Plugins / accounts panel ───────────────────────────────────────
-  "plugins.title": "Cuentas",
-  "plugins.titleTerm": "(Plugins)",
   "plugins.hint":
     "Conecta cuentas para que el asistente pueda usarlas, como una cuenta de Google para el correo y los archivos. StudyLLM nunca ve tu contraseña de Google: inicias sesión directamente con Google.",
   "plugins.official": "Oficial",
@@ -516,7 +512,6 @@ export const es = {
   "lab.noModel": "Sin proveedor",
   "lab.system": "Instrucciones del sistema",
   "lab.temperature": "Creatividad (temperatura)",
-  "lab.tools": "Herramientas",
   "lab.advanced": "Ajustes avanzados",
   "lab.tokens": "{count} tokens",
   "lab.topP": "Variedad de palabras",
@@ -527,6 +522,13 @@ export const es = {
   "lab.collapse": "Minimizar el Laboratorio",
   "lab.personaPlaceholder": "Cómo debe comportarse la IA. Por ejemplo: eres un tutor paciente…",
   "lab.docs": "Tus documentos",
+  "tools.count": "Herramientas: {count}",
+  "tools.button": "Herramientas para esta respuesta",
+  "tools.manage": "Gestionar conexiones…",
+  "tools.none": "Todavía no hay servidores conectados.",
+  "tools.start": "Iniciar",
+  "tools.stopped": "Parado",
+  "tools.useInChat": "Usar {name} en el chat",
   "chat.emptyTitle": "Escribe tu primer mensaje",
   "chat.emptySubtitle": "Pregunta lo que quieras o arrastra un archivo. Los ajustes de la IA están en la barra de la derecha.",
 
@@ -544,10 +546,11 @@ export const es = {
     "Herramienta sin verificar de un desarrollador independiente: puede ejecutar código en este equipo con tus permisos.",
 
   // ── Tools & Connections panel (McpPanel) ───────────────────────────
-  "mcp.title": "Herramientas y conexiones",
-  "mcp.titleTerm": "(MCP)",
+  "mcp.title": "Conexiones",
+  "mcp.titleTerm": "(MCP y plugins)",
   "mcp.tab.installed": "Instaladas",
   "mcp.tab.discover": "Descubrir",
+  "mcp.tab.accounts": "Cuentas",
   "mcp.intro":
     "Dan al asistente herramientas extra, como leer y escribir archivos en este equipo o buscar en la web. (Su nombre técnico es «servidores MCP».) Añade solo las que te merezcan confianza. Pon una herramienta en «Preguntar siempre» para aprobar cada llamada, o en «Denegar» para ocultársela por completo al asistente. Cada llamada permitida se muestra en el chat.",
   "mcp.legend.official": "Publicado por quienes crean la herramienta.",
@@ -648,6 +651,18 @@ export const es = {
   "market.c.zotero.try": "Lista los artículos de mi biblioteca sobre disuasión nuclear y dame sus citas.",
   "market.c.time.does": "Dice la hora actual en cualquier ciudad y convierte entre husos horarios.",
   "market.c.time.try": "Si son las 10:00 en Madrid, ¿qué hora es en Tokio y en Nueva York?",
+  "market.c.thinking.does": "Ayuda al modelo a resolver un problema difícil paso a paso, corrigiendo lo que haga falta.",
+  "market.c.thinking.try": "Planifica paso a paso cómo estructurar un ensayo sobre la crisis de Suez.",
+  "market.c.calculator.does": "Hace las cuentas exactas, en vez de que el modelo se invente los números.",
+  "market.c.calculator.try": "¿Cuánto es el 17,5 % de 2.340.000?",
+  "market.c.markitdown.does": "Convierte una página web o un archivo (PDF, Word, diapositivas) en texto que el modelo puede leer. Pide permiso antes de cada conversión.",
+  "market.c.markitdown.try": "Convierte a texto https://es.wikipedia.org/wiki/Tratado_de_Westfalia y resúmelo.",
+  "market.c.context7.does": "Consulta la documentación actualizada de librerías de programación.",
+  "market.c.context7.try": "¿Cómo se crea una tabla dinámica con la versión actual de pandas?",
+  "market.c.pubmed.does": "Busca artículos de medicina y ciencias de la vida, con sus resúmenes y citas.",
+  "market.c.pubmed.try": "Busca estudios recientes sobre sueño y memoria en estudiantes.",
+  "market.c.tavily.does": "Búsqueda web pensada para asistentes de IA, con un cupo gratuito al mes.",
+  "market.c.tavily.try": "¿Qué ha pasado esta semana en el Consejo de Seguridad de la ONU?",
   "market.c.notion.does": "Lee y edita tus páginas y bases de datos de Notion.",
   "market.c.notion.try": "Busca en mi Notion las notas de la última reunión y hazme una lista de tareas.",
   "market.c.github.does": "Busca repositorios y lee incidencias y pull requests de GitHub.",
