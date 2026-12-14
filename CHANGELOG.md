@@ -5,6 +5,10 @@ A pull request that changes the app adds a `## X.Y.Z` section here and bumps the
 (`sh .github/version.sh set X.Y.Z`); merging it tags and publishes the release. Versions before 0.11.0
 are described on the [Releases page](https://github.com/rotkiv93/studyllm/releases).
 
+## 0.13.1
+
+- Security updates to the libraries the app is built with.
+
 ## 0.13.0
 
 - Ollama can now be on your computer or on a server. In **Providers**, pick **Ollama (local or remote)**,

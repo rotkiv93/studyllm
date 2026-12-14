@@ -518,10 +518,10 @@ any future OAuth remote-HTTP server, even though Google no longer uses that path
   --audit-level=high` (lockfile only), `cargo audit`, dependency-review on PRs; CodeQL (JS/TS, Rust,
   Actions) runs weekly/on demand only because it is slow.
   Known-accepted RustSec advisories go in `src-tauri/.cargo/audit.toml`, each with a reason: currently
-  `rmcp` RUSTSEC-2026-0189 (server-transport DNS rebinding; we only use the client; needs a 0.9→1.x
-  upgrade) and lockfile-only `rsa`/`rkyv` (sqlx's unused DB drivers). `zip` was bumped 2→9 (critical
-  `extract()` symlink/SUID advisories; used to unpack downloaded runtimes) and h2/quinn-proto/rustls
-  were patched. Unmaintained-crate warnings (GTK3/zbus via Tauri) don't fail the job.
+  `rmcp` RUSTSEC-2026-0189 (server-transport DNS rebinding; we only use the client).
+  **Open:** `rmcp` 0.9 still trips RUSTSEC-2026-0462 (unbounded response buffering in the Streamable HTTP client),
+  so `cargo audit` stays red until the upgrade to rmcp 3.x (with reqwest 0.13) is made and tried against real
+  MCP servers. Unmaintained-crate warnings (GTK3/zbus via Tauri) don't fail the job.
 - `dependency-review` needs the repo's **Dependency graph** enabled (Settings → Security) — until it is,
   that job fails with "not supported on this repository".
 - `.github/workflows/labeler.yml` + `.github/labeler.yml`: auto-labels PRs by path
