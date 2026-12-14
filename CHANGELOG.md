@@ -8,6 +8,8 @@ are described on the [Releases page](https://github.com/rotkiv93/studyllm/releas
 ## 0.13.1
 
 - Security updates to the libraries the app is built with.
+- macOS: saved keys and account tokens now share one keychain entry, so after an update the system
+  asks for permission far fewer times. The first launch of this version still asks once per old entry.
 
 ## 0.13.0
 

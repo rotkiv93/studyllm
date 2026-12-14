@@ -24,7 +24,10 @@ Student feature roadmap: `C:\Users\47852\.claude\plans\lets-think-what-are-effer
   MCP child processes, OAuth loopback listener.
 - **Storage**: SQLite via `tauri-plugin-sql` (`src-tauri/src/db.rs` = schema source of truth) for
   conversations, messages, tool calls, providers, usage, MCP servers, catalog cache, RAG docs/chunks.
-  Secrets never touch SQLite — only an opaque `secret_ref` into the OS keychain (`credentials.rs`).
+  Secrets never touch SQLite — only an opaque `secret_ref` into the OS keychain (`credentials.rs`). On macOS
+  they all share one keychain item (`vault`, JSON, read once per run) because unsigned builds are re-prompted per
+  item after every update; old per-secret items are copied in on first use and deleted only when the secret is
+  removed. Windows/Linux keep one item per secret (Windows caps a credential at 2560 bytes).
 - **MCP host** (`src-tauri/src/mcp/`): built on the official `rmcp` SDK. Three server shapes — local
   **stdio** children, **remote Streamable HTTP**, and in-process **native** providers (Google
   Workspace REST). `host.rs` (`RunningServer::{Remote,Native}`), `runtime.rs` (npx/uvx bootstrap),
