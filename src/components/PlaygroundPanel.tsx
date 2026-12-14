@@ -1,17 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  IconBook,
   IconChevronDown,
   IconChevronsLeft,
   IconChevronsRight,
-  IconLoader,
   IconMessage,
   IconRefresh,
   IconSearch,
   IconSettings,
-  IconTool,
 } from "./icons";
-import { RESEARCH_MODES, researchModeKeys, type ResearchMode } from "../lib/researchModes";
 import { estimateTokenCount } from "../lib/tokenize";
 import type { ProviderRow } from "../lib/db";
 import { QuotaMeter, type QuotaSnapshot } from "./QuotaMeter";
@@ -19,7 +15,7 @@ import { useT, type MessageKey } from "../lib/i18n";
 
 /**
  * The Lab — the bar on the right of the chat, laid out like the run-settings panel of Google AI Studio:
- * the model on top, then collapsible sections (system instructions, temperature, tools, advanced) with
+ * the model on top, then collapsible sections (system instructions, temperature, advanced) with
  * real sliders and numeric boxes. It is always there: a narrow rail (a dot on every option that is
  * switched on) or expanded. The Course teaches what each setting does, so the panel carries no
  * explanatory prose. Settings apply to the real conversation and are saved with it.
@@ -104,43 +100,6 @@ export interface PlaygroundPanelProps {
   onTarget: (next: { providerId: string | null; model: string | null }) => void;
   /** Live model ids for a provider, or null when it can't list them. */
   loadModels: (providerId: string) => Promise<string[] | null>;
-  researchMode: ResearchMode | null;
-  onResearchMode: (mode: ResearchMode | null) => void;
-  hasResearchTools: boolean;
-  installingResearchTools: boolean;
-  onInstallResearchTools: () => void;
-  useLibrary: boolean;
-  onUseLibrary: (on: boolean) => void;
-  documentCount: number;
-  onOpenLibrary: () => void;
-  /** A reply is streaming — the tool toggles wait until it ends. */
-  busy: boolean;
-}
-
-function Switch({
-  on,
-  disabled,
-  onToggle,
-  label,
-}: {
-  on: boolean;
-  disabled?: boolean;
-  onToggle: () => void;
-  label: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      className={`play-switch${on ? " play-switch-on" : ""}`}
-      onClick={onToggle}
-      disabled={disabled}
-    >
-      <span className="play-switch-knob" />
-    </button>
-  );
 }
 
 /** A collapsible block with a chevron, like the sections of AI Studio's panel. */
@@ -383,16 +342,6 @@ export function PlaygroundPanel({
   target,
   onTarget,
   loadModels,
-  researchMode,
-  onResearchMode,
-  hasResearchTools,
-  installingResearchTools,
-  onInstallResearchTools,
-  useLibrary,
-  onUseLibrary,
-  documentCount,
-  onOpenLibrary,
-  busy,
 }: PlaygroundPanelProps) {
   const t = useT();
   const set = (patch: Partial<ChatSettings>) => onChange({ ...settings, ...patch });
@@ -403,11 +352,10 @@ export function PlaygroundPanel({
     const rail = [
       { id: "system", icon: IconMessage, on: settings.systemPrompt.trim().length > 0, label: t("lab.system") },
       { id: "temperature", icon: IconSettings, on: settings.temperature != null, label: t("lab.temperature") },
-      { id: "tools", icon: IconTool, on: !!researchMode || useLibrary, label: t("lab.tools") },
       { id: "advanced", icon: IconSearch, on: settings.topP != null || settings.maxTokens != null, label: t("lab.advanced") },
     ];
     return (
-      <aside className="play-panel play-panel-collapsed" aria-label={t("lab.title")}>
+      <aside className="play-panel play-panel-collapsed" aria-label={t("lab.title")} data-tauri-drag-region>
         <button
           type="button"
           className="btn btn-ghost btn-icon play-toggle"
@@ -436,9 +384,9 @@ export function PlaygroundPanel({
   }
 
   return (
-    <aside className="play-panel" aria-label={t("lab.title")}>
-      <header className="play-head">
-        <strong>{t("lab.title")}</strong>
+    <aside className="play-panel" aria-label={t("lab.title")} data-tauri-drag-region>
+      <header className="play-head" data-tauri-drag-region>
+        <strong data-tauri-drag-region>{t("lab.title")}</strong>
         <div className="play-head-actions">
           {customised && (
             <button
@@ -509,61 +457,6 @@ export function PlaygroundPanel({
             step={0.05}
             onChange={(v) => set({ temperature: v })}
           />
-        </Section>
-
-        <Section title={t("lab.tools")}>
-          <div className="play-row" title={t("composer.deepResearchTitle")}>
-            <span className="play-row-name">
-              <IconSearch size={14} /> {t("composer.deepResearch")}
-            </span>
-            <Switch
-              on={!!researchMode}
-              disabled={busy}
-              label={t("composer.deepResearch")}
-              onToggle={() => onResearchMode(researchMode ? null : RESEARCH_MODES[0])}
-            />
-          </div>
-          {researchMode && (
-            <div className="play-sub-row">
-              <select
-                className="composer-mode-select"
-                value={researchMode.id}
-                onChange={(e) => onResearchMode(RESEARCH_MODES.find((r) => r.id === e.currentTarget.value) ?? null)}
-                disabled={busy}
-                title={t(researchModeKeys(researchMode.id).description)}
-              >
-                {RESEARCH_MODES.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {t(researchModeKeys(r.id).label)}
-                  </option>
-                ))}
-              </select>
-              {!hasResearchTools && (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={onInstallResearchTools}
-                  disabled={installingResearchTools}
-                >
-                  {installingResearchTools && <IconLoader size={12} />} {t("composer.setUpResearchTools")}
-                </button>
-              )}
-            </div>
-          )}
-
-          <div className="play-row" title={documentCount > 0 ? t("composer.chatWithDocsOn") : t("composer.chatWithDocsOff")}>
-            <span className="play-row-name">
-              <IconBook size={14} /> {t("lab.docs")} <span className="play-term">(RAG)</span>
-              {documentCount > 0 && <span className="composer-mode-count">{documentCount}</span>}
-            </span>
-            {documentCount > 0 ? (
-              <Switch on={useLibrary} disabled={busy} label={t("lab.docs")} onToggle={() => onUseLibrary(!useLibrary)} />
-            ) : (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenLibrary}>
-                {t("lab.addDocs")}
-              </button>
-            )}
-          </div>
         </Section>
 
         <Section title={t("lab.advanced")} defaultOpen={false}>

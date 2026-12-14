@@ -16,7 +16,8 @@ import { CostEstimator } from "./course/CostEstimator";
 import { ProviderSetup, RouterSetup } from "./course/ProviderSetup";
 import { FilesystemSetup } from "./course/FilesystemSetup";
 import { LibrarySetup } from "./course/LibrarySetup";
-import { IconChevronsLeft, IconChevronsRight, IconCompass } from "./icons";
+import { IconChevronsLeft, IconChevronsRight } from "./icons";
+import { ModeSwitch, type ModeSwitchProps } from "./ModeSwitch";
 import type { ProviderDraft } from "./ProvidersPanel";
 import type { ProviderMode } from "./OmniRouteView";
 import {
@@ -73,6 +74,7 @@ interface CoursePanelProps {
   /** Left bar collapsed to a narrow rail (same toggle as the chat sidebar). */
   collapsed: boolean;
   onToggleCollapsed: () => void;
+  onModeChange: ModeSwitchProps["onModeChange"];
   /** Task ids the student has finished, and their saved reflections. */
   done: ReadonlySet<string>;
   notes: Readonly<Record<string, string>>;
@@ -141,6 +143,7 @@ export function CoursePanel(props: CoursePanelProps) {
     appState,
     collapsed,
     onToggleCollapsed,
+    onModeChange,
     done,
     notes,
     onMark,
@@ -273,10 +276,8 @@ export function CoursePanel(props: CoursePanelProps) {
     <>
       {/* In Course mode this bar replaces the chat sidebar: the lesson list is the navigation. */}
       <aside className={`sidebar course-sidebar${collapsed ? " sidebar-collapsed" : ""}`}>
-        <header className="side-head course-top">
-          <h1>
-            <IconCompass size={18} /> {t("nav.course")}
-          </h1>
+        <header className="side-head" data-tauri-drag-region>
+          <ModeSwitch mode="course" onModeChange={onModeChange} courseProgressPercent={total.percent} />
           <button
             type="button"
             className="btn btn-ghost btn-icon sidebar-toggle"
@@ -368,7 +369,7 @@ export function CoursePanel(props: CoursePanelProps) {
         </div>
       </aside>
 
-      <main className="main-panel">
+      <main className="main-panel" data-tauri-drag-region>
         <div className="course-page">
           {total.done === 0 && <p className="settings-hint course-intro">{t("course.subtitle")}</p>}
 

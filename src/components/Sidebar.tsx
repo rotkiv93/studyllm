@@ -2,16 +2,17 @@ import { useEffect, useState } from "react";
 import { buildFtsQuery, splitSnippet } from "../lib/chatSearch";
 import { searchMessages, type ConversationRow, type MessageSearchHit } from "../lib/db";
 import { useT } from "../lib/i18n";
-import { IconBook, IconChevronDown, IconChevronsLeft, IconChevronsRight, IconEdit, IconKey, IconMessage, IconPlug, IconPlus, IconSettings, IconTool, IconTrash } from "./icons";
+import { ModeSwitch, type ModeSwitchProps } from "./ModeSwitch";
+import { IconBook, IconChevronDown, IconChevronsLeft, IconChevronsRight, IconEdit, IconKey, IconMessage, IconPlug, IconPlus, IconSettings, IconTrash } from "./icons";
 
-interface Props {
+interface Props extends ModeSwitchProps {
   conversations: ConversationRow[];
   activeConversationId: string | null;
   collapsed: boolean;
   onToggleCollapsed: () => void;
   disabled: boolean;
-  mcpRunningCount: number;
-  pluginsRunningCount: number;
+  /** Running MCP servers and signed-in account services. */
+  connectionsRunningCount: number;
   activeProviderCount: number;
   onNewChat: () => void;
   /** `messageId` is set when opened from a search hit, so the chat can scroll to that message. */
@@ -19,9 +20,8 @@ interface Props {
   onDeleteConversation: (id: string) => void;
   onRenameConversation: (id: string, title: string) => void;
   onOpenProviders: () => void;
-  onOpenMcp: () => void;
+  onOpenConnections: () => void;
   onOpenLibrary: () => void;
-  onOpenPlugins: () => void;
   onOpenAppSettings: () => void;
   /** Number of documents in the RAG library — shown as a badge on the Library button. */
   libraryDocCount: number;
@@ -36,20 +36,21 @@ export function Sidebar({
   collapsed,
   onToggleCollapsed,
   disabled,
-  mcpRunningCount,
-  pluginsRunningCount,
+  connectionsRunningCount,
   activeProviderCount,
   onNewChat,
   onSelectConversation,
   onDeleteConversation,
   onRenameConversation,
   onOpenProviders,
-  onOpenMcp,
+  onOpenConnections,
   onOpenLibrary,
-  onOpenPlugins,
   onOpenAppSettings,
   libraryDocCount,
   hidden,
+  mode,
+  onModeChange,
+  courseProgressPercent,
 }: Props) {
   const t = useT();
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -81,8 +82,7 @@ export function Sidebar({
   // collapsed icon rail. Providers carries a warning dot when none are active; MCP a running-count badge.
   const configItems = [
     { key: "providers", icon: IconKey, label: t("nav.providers"), onClick: onOpenProviders, dot: activeProviderCount === 0, badge: 0 },
-    { key: "mcp", icon: IconTool, label: t("nav.mcp"), onClick: onOpenMcp, dot: false, badge: mcpRunningCount },
-    { key: "plugins", icon: IconPlug, label: t("nav.plugins"), onClick: onOpenPlugins, dot: false, badge: pluginsRunningCount },
+    { key: "connections", icon: IconPlug, label: t("nav.connections"), onClick: onOpenConnections, dot: false, badge: connectionsRunningCount },
     { key: "diagnostics", icon: IconSettings, label: t("nav.diagnostics"), onClick: onOpenAppSettings, dot: false, badge: 0 },
   ];
   // Surface the most important config status on the collapsed group gear so nothing hides.
@@ -102,8 +102,8 @@ export function Sidebar({
   }
   return (
     <aside className={`sidebar${collapsed ? " sidebar-collapsed" : ""}`} hidden={hidden}>
-      <header className="side-head">
-        <strong>{t("sidebar.conversations")}</strong>
+      <header className="side-head" data-tauri-drag-region>
+        <ModeSwitch mode={mode} onModeChange={onModeChange} courseProgressPercent={courseProgressPercent} />
         <button
           type="button"
           className="btn btn-ghost btn-icon sidebar-toggle"

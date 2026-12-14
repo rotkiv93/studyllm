@@ -54,7 +54,7 @@ All five original phases are ✅ **done**. Current capabilities:
 | Deep Research (system-prompt + step-budget layer over the tool loop) | Done |
 | **Practice quiz** — Library "Quiz" tab (also a button per document): N multiple-choice / short-answer questions from a document's passages, immediate feedback, score, review of missed ones, attempt history | Done (not yet run in the app) |
 | **Course** — 11 interactive modules: each lesson is one flow of visual blocks, annotated screenshots of the app and task cards that *are* the exercise (embedded chats, setup forms, calculators, quizzes); progress persists; replaced the old Explore panel | Done |
-| **Lab bar** — always-visible right-hand bar (minimized rail ⇄ expanded) laid out like Google AI Studio's run settings: provider + model pickers, system instructions, temperature slider, tools, advanced; replaced the in-composer Chat Lab and mode chips | Done |
+| **Lab bar** — always-visible right-hand bar (minimized rail ⇄ expanded) laid out like Google AI Studio's run settings: provider + model pickers, system instructions, temperature slider, advanced; replaced the in-composer Chat Lab and mode chips | Done |
 | **OmniRoute mode** — the app downloads, starts, stops and manages OmniRoute (and the provider keys inside it); an either/or switch against your own provider keys | Done |
 | **Free-quota meter** — "N requests today" per provider in the Providers list and the Lab bar's model section, from `provider_usage`; soft bar against an optional manifest `dailyRequestLimit` (rough estimate, labelled as such), warning at ≥80%, cooldown countdown from `ProviderRouter.getCooldowns()`; refreshed after each send; day boundary is local midnight (`localDateKey`) | Done |
 | **Ollama provider, local or remote** (issue #7) — `type: "ollama"`, editable server address (default `http://localhost:11434/v1`) + **optional** API key; works with Ollama itself or an OpenAI-compatible proxy in front of it (LiteLLM); Providers panel shows whether the server answers; model list from `/api/tags` (tool badge from `/api/show`), falling back to `/v1/models`; normal failover order; Course module 8 task is auto-checked `ollamaConnected` | Done (chat and Test connection verified in the app against a keyed LiteLLM proxy) |
@@ -190,7 +190,13 @@ installed-but-stopped ones (curated installs don't autostart).
 **Curated MCP cards** (`CURATED_ENTRIES` / `CURATED_ICONS` in `curatedMcp.ts`): each has an emoji icon on its card
 (registry results keep the letter avatar); installed servers get one via `mcpServerIcon`; providers have `providerIcon` (`providers.ts`) in the Providers list/picker, onboarding and Course setup; Filesystem is listed first; **Memory** (`server-memory`, keyless) was added.
 
-**Discover tab order is a teaching order** (`CURATED_META` + `curatedInDisplayOrder` in `curatedMcp.ts`; `McpMarketplace.tsx`): "Start here" (no account: Filesystem, Web Reader, **DuckDuckGo Search**, Wikipedia, OpenAlex, **arXiv**, Memory, **Time**) then "Connect your accounts" (Notion, GitHub, Brave — need a key), then the registry results under "More tools from the directory". A curated card shows plain-language copy (`market.c.<slug>.does`), a sample question to ask (`.try`) and a badge for what it needs (no account / pick a folder / needs a key), instead of the English registry description; a test enforces that "start here" never needs a key. The three new servers are `uvx duckduckgo-mcp-server`, `uvx arxiv-mcp-server`, `uvx mcp-server-time` (each handshake-tested, SDK-pinned upstream). **DuckDuckGo is also in `RESEARCH_TOOL_CATALOG_IDS`**, so "Set up research tools" now gives Deep Research real web *search* (before: only fetch-a-known-URL, Wikipedia, OpenAlex). Not yet looked at in the running app.
+**Discover tab order is a teaching order** (`CURATED_META` + `curatedInDisplayOrder` in `curatedMcp.ts`; `McpMarketplace.tsx`): "Start here" (no account: Filesystem, Web Reader, **DuckDuckGo Search**, Wikipedia, OpenAlex, **arXiv**, Memory, **Time**) then "Connect your accounts" (Notion, GitHub, Brave — need a key), then the registry results under "More tools from the directory". A curated card shows plain-language copy (`market.c.<slug>.does`), a sample question to ask (`.try`) and a badge for what it needs (no account / pick a folder / needs a key), instead of the English registry description; a test enforces that "start here" never needs a key. The three new servers are `uvx duckduckgo-mcp-server`, `uvx arxiv-mcp-server`, `uvx mcp-server-time` (each handshake-tested, SDK-pinned upstream). **DuckDuckGo is also in `RESEARCH_TOOL_CATALOG_IDS`**, so "Set up research tools" now gives Deep Research real web *search* (before: only fetch-a-known-URL, Wikipedia, OpenAlex).
+
+**Later additions** (each handshake-tested on macOS): keyless **Sequential Thinking**, **Calculator**
+(`uvx mcp-server-calculator`), **MarkItDown** (`uvx markitdown-mcp`), **Context7**, **PubMed**
+(`@cyanheads/pubmed-mcp-server`), and **Tavily Search** (needs a key; only started with a dummy one). MarkItDown
+accepts `file:` addresses, so its tool is installed on **ask** (`CURATED_ASK_TOOLS`); that seeded value does not
+count for the Course's "ask permission" task.
 
 ### RAG (`src/lib/rag.ts`, `chunking.ts`, `embeddings.ts`)
 
@@ -245,16 +251,21 @@ were not available in the environment that wrote it.
 
 ### UI shell
 
-One top bar (`AppTopBar` in `components/AppTopBar.tsx`) spans the app: on the left the **sidebar
-toggle and the app name together**, in the centre the **Chat | Course mode switch** (with a Course
-progress badge), and an empty balancing cell on the right so the switch stays truly centred. The toggle
-collapses whichever left bar is showing, using one shared `sidebarCollapsed` state (persisted in
-`localStorage` `sidebarCollapsed`).
+**No top bar and, on macOS, no title bar.** `tauri.conf.json` uses `titleBarStyle: "Overlay"` + `hiddenTitle`, so the
+traffic lights float over the left bar; `main.tsx` adds `platform-mac` to `<html>`, which leaves room for them
+(`--titlebar-inset-top`, and a wider collapsed rail, `--titlebar-inset-left`); the chat, Course and Lab columns get a
+smaller top margin (`--window-inset-top`). The window is dragged from elements
+carrying `data-tauri-drag-region` (left-bar head, chat header, Lab head — the attribute does not extend to children),
+which needs `core:window:allow-start-dragging` in `capabilities/default.json`. Windows/Linux keep their native
+title bar.
 
-- **Chat mode** — Claude-desktop-style: left `Sidebar.tsx` (conversation history, prominent Library
-  button, a collapsible **Settings** disclosure holding Providers / Tools & Connections / Accounts
-  (Plugins) / Diagnostics) + the chat panel. The collapsed icon rail keeps every config destination flat
-  via the shared `configItems` array.
+The **Chat | Course switch** (`components/ModeSwitch.tsx`, with the Course progress badge) is the head of whichever
+left bar is showing; on the collapsed rail it stacks as two icons. The two bars share one `sidebarCollapsed` state
+(persisted in `localStorage` `sidebarCollapsed`).
+
+- **Chat mode** — left `Sidebar.tsx` (conversation history, prominent Library button, a collapsible **Settings**
+  disclosure holding Providers / Connections / Diagnostics) + the chat panel. The collapsed icon rail keeps every
+  config destination flat via the shared `configItems` array.
 - **Course mode** — the chat sidebar is hidden and the left bar becomes the lesson list
   (`CoursePanel` renders its own `<aside className="sidebar course-sidebar">` + `<main>`); collapsed, it
   shrinks to a rail of lesson numbers. The last mode is remembered in `localStorage` `studyllm.mode`.
@@ -262,17 +273,31 @@ collapses whichever left bar is showing, using one shared `sidebarCollapsed` sta
   that is still streaming keeps going and half-typed state survives. `.sidebar[hidden]` /
   `.main-panel[hidden]` need their own `display: none` rules (the base rules set `display: flex`).
 
+**Tools picker** (`components/ToolsPicker.tsx`, the button beside the paperclip, with a count of what is on):
+Deep Research and its depth, Your documents (RAG), and every installed server and account service — a switch for
+running ones, **Start** for stopped ones, and a link to Connections. Switching a server off **mutes** it: the
+process keeps running but `buildMcpTools()` and the research gate skip it (`lib/mutedTools.ts`, `localStorage`
+`studyllm.tools.muted`). The Course's single-server tool probe ignores muting.
+
 Empty chat screen is deliberately **minimal**: a greeting plus one compact row of `featured` starter
 prompts, with "Browse all ▾" expanding the full topic-grouped library. Explainer cards were
 removed on purpose — the Course teaches the same concepts live. Don't re-add them.
 
-Every `settings-overlay` panel (Providers, Library, Tools, Accounts, Diagnostics) closes on Escape via
+Every `settings-overlay` panel (Providers, Library, Connections, Diagnostics) closes on Escape via
 `useEscapeClose` (`lib/useEscapeClose.ts`); with two overlays stacked, the top one owns Escape. Sending is
 guarded by `sendLockRef` in `App.tsx` (state-based `isStreaming` lags a render, so a double Enter used to
 send twice). A user-pressed Stop (`AbortError`) is not written to the crash log.
 
-`McpPanel` has `Installed`/`Discover` tabs; `McpMarketplace` is inline tab content, not its own
-overlay. Its install-confirmation step is the one remaining true nested modal.
+`McpPanel` is the **Connections** panel: `Installed` / `Discover` / `Accounts` tabs; `McpMarketplace` and
+`PluginsBody` (`PluginsPanel.tsx`) are inline tab content, not their own overlays. Its install-confirmation step is the one remaining true nested modal.
+The panel is a fixed-size frame (title, tabs with counts, one line explaining the tab, one search box) over a
+single scrolling body. The search box is per tab and clears on switching; Escape empties it before closing
+the panel. **Installed** is a card grid (opening tools, logs or edit spans the row) and searches name,
+plain description and tool names. **Discover** filters curated cards instantly by kind chips
+(`CURATED_META.category`: research / files / helpers) and text (`matchesSearch`, accent-insensitive); the
+public directory is searched after a 400 ms pause, or opened with "Browse the full directory".
+**Accounts** search narrows the service tiles by service or tool name. This replaces the "Start here" /
+"Connect your accounts" headings described above (ordering within a kind is unchanged).
 
 **Interface language (`src/lib/i18n.tsx`, `src/lib/locales/`)** — ES/EN toggle, Spanish default,
 persisted in `localStorage` under `studyllm.lang`. Components read strings via `useT()`.
@@ -378,16 +403,17 @@ progress from the old ids, once, behind `localStorage` `studyllm.course.order`.)
 
 ### Lab bar (`PlaygroundPanel.tsx`)
 
-A bar on the right of the chat that is **always there**: a narrow rail by default (four icons — System
-instructions, Creativity, Tools, Advanced — each with a dot when something in it is on) and expanded with the
+A bar on the right of the chat that is **always there**: a narrow rail by default (three icons — System
+instructions, Creativity, Advanced — each with a dot when something in it is on) and expanded with the
 chevron at the very top (state in `localStorage` `studyllm.lab.open`; floats over the chat below 70rem when
 expanded). The expanded layout follows Google AI Studio's "Run settings": the **model** on top (the provider
 that answers first — read-only, failover is automatic), then collapsible sections — **System instructions**
 (preset chips + textarea + token count), **Creativity (temperature)** (a real 0–1 slider with a numeric box),
-**Tools** (Deep Research switch + depth, Your documents (RAG) switch) and **Advanced settings** (top-p slider,
+and **Advanced settings** (top-p slider,
 max-length slider). Every setting is opt-in: untouched shows "Auto" (stored as `null`, so the provider keeps
 its own default); the small arrow next to a value returns to Auto, the arrow in the header resets everything.
-No explanatory prose — the Course teaches what each setting does. Settings apply to the real chat and are
+No explanatory prose — the Course teaches what each setting does. Deep Research and Your documents are
+in the composer's tools picker, not here. Settings apply to the real chat and are
 saved per conversation. Hidden in Course mode with the rest of the chat. It replaced the in-composer "Chat
 lab" *and* the mode chips, "How does this work?" link and mode captions that used to sit above the composer.
 
@@ -403,16 +429,15 @@ verified by asking the provider for its models and the best tool-capable free on
 the model) **above** a one-line-per-provider list (the free-tier note is a tooltip). **Tools and connections
 (MCP)**: one list (no pinned/all split, no trust legend — the legend text is each badge's tooltip, no intro
 paragraph, search only past 6 servers), one row per server with Start and Tools, everything else (logs,
-auto-start, edit, remove) under a "⋯" menu. **Accounts (Plugins)**: one row per account — description clamped to
+auto-start, edit, remove) under a "⋯" menu. **Accounts** (a tab of Connections): one row per account — description clamped to
 two lines, a chip per connected service, one Connect/Disconnect button; the Google setup guide stays collapsed.
 
 ### Chat layout
 
 Header, messages and composer share one column width (`--chat-column`). Assistant replies are plain text on the
 page (no card); yours is a soft accent bubble on the right with its edit/copy buttons under it; the composer is
-one rounded card holding the paperclip, the text and send. Each side bar collapses with its **own** chevron at
-its top (`.sidebar-head` in the chat bar and in the Course bar), exactly like the Lab on the right — the top bar
-now holds only the app name and the Chat | Course switch (centred on the window).
+one rounded card holding the paperclip, the tools button, the text and send. Each side bar collapses with its
+**own** chevron at its top, like the Lab on the right.
 
 The two most visualization-heavy playgrounds: **Retrieval** (`RetrievalExplorer.tsx` + `viz/
 SimilarityRanking.tsx`, `viz/EmbeddingMap.tsx` — hand-rolled inline SVG, no charting lib; hover
@@ -476,7 +501,7 @@ any future OAuth remote-HTTP server, even though Google no longer uses that path
 4. Paste id/secret into `src-tauri/src/oauth/config.rs`. ⚠️ A find-and-replace of the placeholder
    also breaks `is_configured()`, which compares the constant against the *literal* placeholder
    string — keep that comparison as `"REPLACE_ME.apps.googleusercontent.com"`.
-5. `npm run tauri dev` → Plugins → Connect.
+5. `npm run tauri dev` → Connections → Accounts → Connect.
 
 **Broadening scopes invalidates consent** — every connected user must Disconnect → Connect once.
 
@@ -492,8 +517,7 @@ any future OAuth remote-HTTP server, even though Google no longer uses that path
   (all tools → "deny", back on restores destructive tools to "ask"), and a per-service tool list with a
   read/write/danger badge and an Allow / Ask / Off segmented control per tool. A service is "live" only
   if its tools are in `toolsByServer` (cached tools alone don't count).
-- **Sidebar badges**: "Herramientas y conexiones" counts running non-OAuth servers; "Cuentas (Plugins)" counts
-  running plugin services (so Google shows 6 there, not under MCP).
+- **Sidebar badge**: Connections counts running MCP servers plus running account services (Google is 6).
 - **Curated MCP additions**: YouTube Transcripts (`@kimtaeyoon83/mcp-server-youtube-transcript`, no key),
   Obsidian (`@mauricio.wolff/mcp-obsidian <vault>`, folder picker; includes `delete_note`) and Zotero
   (`uvx --from zotero-mcp-server zotero-mcp`, needs `ZOTERO_API_KEY` + `ZOTERO_LIBRARY_ID`). All three verified
@@ -616,6 +640,12 @@ approval), library RAG (txt/PDF/empty/oversized, grounded and out-of-document qu
 
 ## Deferred work
 
+- **RAG follow-ups**: keyword (BM25 over FTS) + embedding hybrid retrieval, choosing which documents each chat
+  searches, persisting the retrieved-sources card, Ollama local embeddings (no key).
+- **Course screenshots**: `chat-tour`, `mcp-open`, `mcp-permissions` and `plugins-gmail` (all four sets) still show
+  the old top bar and separate panels — re-capture them. `panel-open`, `panel-docs` and `panel-research` were
+  removed because they pointed at the Lab's old Tools section.
+- `.github/version.sh set` uses GNU `sed`, so it stops after `package.json` on macOS.
 - **Attachments phase 4 (vision)**: changes the message *pipeline*, not just parsing.
   `ChatMessage.content` is a plain `string` end-to-end (built in `runSend`, mapped in `priorHistory`,
   passed to `streamReply`, persisted as SQLite TEXT). Vision needs multimodal content parts, a

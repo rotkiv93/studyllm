@@ -5,6 +5,18 @@ A pull request that changes the app adds a `## X.Y.Z` section here and bumps the
 (`sh .github/version.sh set X.Y.Z`); merging it tags and publishes the release. Versions before 0.11.0
 are described on the [Releases page](https://github.com/rotkiv93/studyllm/releases).
 
+## 0.14.0
+
+- A cleaner window: the separate title strips are gone. The Chat / Course switch now sits at the top of
+  the left bar.
+- New tools button next to the message box: switch Deep Research, your documents and each connected tool
+  on or off for the chat, and start stopped ones, without opening Settings.
+- "Tools & Connections" and "Accounts (Plugins)" are now one **Connections** panel, redesigned: a search
+  box on every tab, tools shown as cards with a plain description, and filters by kind (research, files,
+  helpers) when looking for new ones.
+- Six new tools to discover: PubMed, MarkItDown, Sequential Thinking, Calculator, Context7 and Tavily
+  search.
+
 ## 0.13.2
 
 - Security update to the library that connects the app to tool servers: a malicious remote server can no

@@ -35,8 +35,34 @@ export function repairCuratedArgs(command: string, args: string[]): string[] | n
   return [...FETCH_SDK_PIN, ...args];
 }
 
+/**
+ * Tools that start on "ask" instead of "allow" when a curated server is installed. MarkItDown's converter
+ * accepts `file:` addresses, so it could read any file on the computer — outside the folder limit the
+ * file server has — if a web page talked the model into it.
+ */
+export const CURATED_ASK_TOOLS: Record<string, string[]> = {
+  "curated:markitdown": ["convert_to_markdown"],
+};
+
+/** The permissions a freshly installed catalog server starts with. */
+export function initialToolPermissions(catalogId: string): Record<string, "ask"> {
+  return Object.fromEntries((CURATED_ASK_TOOLS[catalogId] ?? []).map((tool) => [tool, "ask" as const]));
+}
+
+/** Whether "ask" on this tool came with the install rather than from the student. */
+export function isSeededAskTool(serverName: string, toolName: string): boolean {
+  const entry = CURATED_ENTRIES.find((e) => e.name === serverName);
+  return !!entry && !!CURATED_ASK_TOOLS[entry.id]?.includes(toolName);
+}
+
 /** Emoji shown on each curated server's card, so they are easy to tell apart at a glance. */
 export const CURATED_ICONS: Record<string, string> = {
+  "curated:sequential-thinking": "🪜",
+  "curated:calculator": "🧮",
+  "curated:markitdown": "📝",
+  "curated:context7": "🧩",
+  "curated:pubmed": "🧬",
+  "curated:tavily": "🛰️",
   "curated:filesystem": "📁",
   "curated:notion": "📓",
   "curated:github": "🐙",
@@ -56,12 +82,17 @@ export const CURATED_ICONS: Record<string, string> = {
 /** What a server asks of the student before it works — drives the badge on its Discover card. */
 export type CuratedNeeds = "none" | "folder" | "key";
 
+export const CURATED_CATEGORIES = ["research", "files", "helpers"] as const;
+export type CuratedCategory = (typeof CURATED_CATEGORIES)[number];
+
 export interface CuratedMeta {
   /** Locale key stem: `market.c.<slug>.does` / `.try`. */
   slug: string;
   /** `start` = works straight away; `account` = needs a token or key from another service. */
   group: "start" | "account";
   needs: CuratedNeeds;
+  /** What it is for — the filter chips and headings of the Discover tab. */
+  category: CuratedCategory;
 }
 
 /**
@@ -71,20 +102,26 @@ export interface CuratedMeta {
  * utility ones, then the ones that need a token. The student-facing copy lives in the locale files.
  */
 export const CURATED_META: Record<string, CuratedMeta> = {
-  "curated:filesystem": { slug: "filesystem", group: "start", needs: "folder" },
-  "curated:fetch": { slug: "fetch", group: "start", needs: "none" },
-  "curated:duckduckgo": { slug: "duckduckgo", group: "start", needs: "none" },
-  "curated:youtube": { slug: "youtube", group: "start", needs: "none" },
-  "curated:wikipedia": { slug: "wikipedia", group: "start", needs: "none" },
-  "curated:openalex": { slug: "openalex", group: "start", needs: "none" },
-  "curated:arxiv": { slug: "arxiv", group: "start", needs: "none" },
-  "curated:obsidian": { slug: "obsidian", group: "start", needs: "folder" },
-  "curated:memory": { slug: "memory", group: "start", needs: "none" },
-  "curated:time": { slug: "time", group: "start", needs: "none" },
-  "curated:notion": { slug: "notion", group: "account", needs: "key" },
-  "curated:zotero": { slug: "zotero", group: "account", needs: "key" },
-  "curated:github": { slug: "github", group: "account", needs: "key" },
-  "curated:brave-search": { slug: "brave", group: "account", needs: "key" },
+  "curated:filesystem": { slug: "filesystem", group: "start", needs: "folder", category: "files" },
+  "curated:fetch": { slug: "fetch", group: "start", needs: "none", category: "research" },
+  "curated:duckduckgo": { slug: "duckduckgo", group: "start", needs: "none", category: "research" },
+  "curated:youtube": { slug: "youtube", group: "start", needs: "none", category: "research" },
+  "curated:wikipedia": { slug: "wikipedia", group: "start", needs: "none", category: "research" },
+  "curated:openalex": { slug: "openalex", group: "start", needs: "none", category: "research" },
+  "curated:arxiv": { slug: "arxiv", group: "start", needs: "none", category: "research" },
+  "curated:pubmed": { slug: "pubmed", group: "start", needs: "none", category: "research" },
+  "curated:obsidian": { slug: "obsidian", group: "start", needs: "folder", category: "files" },
+  "curated:markitdown": { slug: "markitdown", group: "start", needs: "none", category: "files" },
+  "curated:memory": { slug: "memory", group: "start", needs: "none", category: "helpers" },
+  "curated:sequential-thinking": { slug: "thinking", group: "start", needs: "none", category: "helpers" },
+  "curated:calculator": { slug: "calculator", group: "start", needs: "none", category: "helpers" },
+  "curated:context7": { slug: "context7", group: "start", needs: "none", category: "helpers" },
+  "curated:time": { slug: "time", group: "start", needs: "none", category: "helpers" },
+  "curated:notion": { slug: "notion", group: "account", needs: "key", category: "files" },
+  "curated:zotero": { slug: "zotero", group: "account", needs: "key", category: "research" },
+  "curated:github": { slug: "github", group: "account", needs: "key", category: "helpers" },
+  "curated:tavily": { slug: "tavily", group: "account", needs: "key", category: "research" },
+  "curated:brave-search": { slug: "brave", group: "account", needs: "key", category: "research" },
 };
 
 /** The curated entries in {@link CURATED_META} order, optionally limited to one group. */
@@ -95,15 +132,40 @@ export function curatedInDisplayOrder(group?: CuratedMeta["group"]): CatalogEntr
     .filter((e): e is CatalogEntry => !!e);
 }
 
+/** Lower-case and without accents, so "musica" finds "Música". */
+export function searchKey(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim();
+}
+
+/** Whether every word of `query` appears somewhere in the given texts. An empty query matches. */
+export function matchesSearch(query: string, ...texts: (string | null | undefined)[]): boolean {
+  const haystack = searchKey(texts.filter(Boolean).join(" "));
+  return searchKey(query)
+    .split(/\s+/)
+    .every((word) => haystack.includes(word));
+}
+
+/** The curated entry an installed server came from, matched by name. */
+export function curatedByName(name: string): CatalogEntry | undefined {
+  const n = name.trim().toLowerCase();
+  return CURATED_ENTRIES.find((e) => e.name.toLowerCase() === n);
+}
+
 /** Icon for an installed server: matched by name against the curated list, then Google's, else a plug. */
 export function mcpServerIcon(name: string): string {
   const n = name.trim().toLowerCase();
-  const curated = CURATED_ENTRIES.find((e) => e.name.toLowerCase() === n);
+  const curated = curatedByName(name);
   if (curated) return CURATED_ICONS[curated.id] ?? "🔌";
   if (n.includes("gmail")) return "✉️";
   if (n.includes("calendar")) return "📅";
   if (n.includes("drive")) return "🗂️";
   if (n.includes("tasks")) return "✅";
+  if (n.includes("docs")) return "📝";
+  if (n.includes("sheets")) return "📊";
   if (n.includes("filesystem")) return "📁";
   return "🔌";
 }
@@ -312,6 +374,74 @@ export const CURATED_ENTRIES: CatalogEntry[] = [
         description: "Your numeric Zotero user ID (shown on the same API keys page)",
         isRequired: true,
         isSecret: false,
+        default: null,
+      },
+    ],
+  },
+  {
+    id: "curated:sequential-thinking",
+    name: "Sequential Thinking",
+    description:
+      "Helps the model work through a hard problem in numbered steps, revising as it goes. No account or key needed.",
+    version: null,
+    repositoryUrl: "https://github.com/modelcontextprotocol/servers",
+    install: { kind: "npx", args: ["-y", "@modelcontextprotocol/server-sequential-thinking"], positionalArgs: [] },
+    requiredEnv: [],
+  },
+  {
+    id: "curated:calculator",
+    name: "Calculator",
+    description:
+      "Does the arithmetic exactly, instead of letting the model guess at numbers. No account or key needed.",
+    version: null,
+    repositoryUrl: "https://github.com/githejie/mcp-server-calculator",
+    install: { kind: "uvx", args: ["mcp-server-calculator"], positionalArgs: [] },
+    requiredEnv: [],
+  },
+  {
+    id: "curated:markitdown",
+    name: "MarkItDown",
+    description:
+      "Turns a web page or a file (PDF, Word, slides, spreadsheet) into readable text. No account or key needed.",
+    version: null,
+    repositoryUrl: "https://github.com/microsoft/markitdown",
+    install: { kind: "uvx", args: ["markitdown-mcp"], positionalArgs: [] },
+    requiredEnv: [],
+  },
+  {
+    id: "curated:context7",
+    name: "Context7",
+    description:
+      "Looks up current documentation for programming libraries. No account or key needed.",
+    version: null,
+    repositoryUrl: "https://github.com/upstash/context7",
+    install: { kind: "npx", args: ["-y", "@upstash/context7-mcp"], positionalArgs: [] },
+    requiredEnv: [],
+  },
+  {
+    id: "curated:pubmed",
+    name: "PubMed",
+    description:
+      "Search medical and life-science papers and fetch their abstracts and citations. No account or key needed.",
+    version: null,
+    repositoryUrl: "https://github.com/cyanheads/pubmed-mcp-server",
+    install: { kind: "npx", args: ["-y", "@cyanheads/pubmed-mcp-server"], positionalArgs: [] },
+    requiredEnv: [],
+  },
+  {
+    id: "curated:tavily",
+    name: "Tavily Search",
+    description:
+      "Web search built for AI assistants, with a free monthly allowance. Create a key at tavily.com and paste it below.",
+    version: null,
+    repositoryUrl: "https://github.com/tavily-ai/tavily-mcp",
+    install: { kind: "npx", args: ["-y", "tavily-mcp"], positionalArgs: [] },
+    requiredEnv: [
+      {
+        name: "TAVILY_API_KEY",
+        description: "Your Tavily API key",
+        isRequired: true,
+        isSecret: true,
         default: null,
       },
     ],

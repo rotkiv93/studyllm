@@ -51,14 +51,15 @@ import {
 } from "./lib/db";
 import { ProvidersPanel, type ProviderDraft, type ProviderEditDraft } from "./components/ProvidersPanel";
 import { AppSettingsPanel } from "./components/AppSettingsPanel";
-import { McpPanel } from "./components/McpPanel";
+import { ToolsPicker } from "./components/ToolsPicker";
+import { loadMutedServers, saveMutedServers, withMuted } from "./lib/mutedTools";
+import { McpPanel, type ConnectionsTab } from "./components/McpPanel";
 import { type ResolvedInstall } from "./components/McpMarketplace";
-import { PluginsPanel } from "./components/PluginsPanel";
 import { OnboardingWizard } from "./components/OnboardingWizard";
 import { Sidebar } from "./components/Sidebar";
 import { LibraryPanel } from "./components/LibraryPanel";
 import { CoursePanel, type CourseAppState } from "./components/CoursePanel";
-import { AppTopBar, type AppMode } from "./components/AppTopBar";
+import type { AppMode } from "./components/ModeSwitch";
 import { courseProgress } from "./lib/course/checks";
 import { COURSE_MODULES, type CourseTarget } from "./lib/course/modules";
 import type { LabRequest } from "./lib/course/labs";
@@ -90,7 +91,7 @@ import {
   isResearchServer,
   type ResearchMode,
 } from "./lib/researchModes";
-import { CURATED_ENTRIES, repairCuratedArgs } from "./lib/curatedMcp";
+import { CURATED_ENTRIES, initialToolPermissions, isSeededAskTool, repairCuratedArgs } from "./lib/curatedMcp";
 import { sanitizeToolSchema } from "./lib/toolSchema";
 import { computeTrustTier } from "./lib/mcpCatalog";
 import {
@@ -270,7 +271,8 @@ export default function App() {
   const listedProvidersRef = useRef<ProviderRow[]>([]);
   const [quota, setQuota] = useState<QuotaSnapshot>({ requests: {}, cooldowns: {} });
   const [showProviders, setShowProviders] = useState(false);
-  const [showMcp, setShowMcp] = useState(false);
+  /** The Connections panel, by the tab it opens on; null when closed. */
+  const [connectionsTab, setConnectionsTab] = useState<ConnectionsTab | null>(null);
   const [showLibrary, setShowLibrary] = useState(false);
   // Chat mode vs Course mode. Remembered across launches so a student resumes where they were.
   const [showCourse, setShowCourse] = useState(() => {
@@ -283,7 +285,6 @@ export default function App() {
   // Course progress: finished task ids + the reflections saved with them.
   const [courseDone, setCourseDone] = useState<Set<string>>(new Set());
   const [courseNotes, setCourseNotes] = useState<Record<string, string>>({});
-  const [showPlugins, setShowPlugins] = useState(false);
   const [showAppSettings, setShowAppSettings] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   // Deep Research: active mode (null = off) + whether any research-capable tool is running.
@@ -377,6 +378,7 @@ export default function App() {
   const [exportAnswersOnly, setExportAnswersOnly] = useState(false);
   const [mcpServers, setMcpServers] = useState<McpServerRow[]>([]);
   const [mcpToolsByServer, setMcpToolsByServer] = useState<Record<string, McpToolInfo[]>>({});
+  const [mutedServers, setMutedServers] = useState(loadMutedServers);
   const [conversations, setConversations] = useState<ConversationRow[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
@@ -504,6 +506,11 @@ export default function App() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [messages]);
 
+  const muteServers = useCallback((ids: string[], mute: boolean) => {
+    setMutedServers((prev) => withMuted(prev, ids, mute));
+  }, []);
+  useEffect(() => saveMutedServers(mutedServers), [mutedServers]);
+
   async function refreshMcpServers() {
     const rows = await listMcpServers();
     setMcpServers(rows);
@@ -542,8 +549,8 @@ export default function App() {
   function handleCourseOpen(target: CourseTarget) {
     if (target === "chat") setShowCourse(false);
     else if (target === "providers") setShowProviders(true);
-    else if (target === "mcp") setShowMcp(true);
-    else if (target === "plugins") setShowPlugins(true);
+    else if (target === "mcp") setConnectionsTab("installed");
+    else if (target === "plugins") setConnectionsTab("accounts");
     else setShowLibrary(true);
   }
 
@@ -603,6 +610,8 @@ export default function App() {
     return list ? list.map((m) => m.id) : null;
   }
 
+  const handleModeChange = (mode: AppMode) => setShowCourse(mode === "course");
+
   const toggleSidebar = () =>
     setSidebarCollapsed((v) => {
       const next = !v;
@@ -618,7 +627,11 @@ export default function App() {
     runningServerNames: mcpServers.filter((s) => s.id in mcpToolsByServer).map((s) => s.name.toLowerCase()),
     // Gmail & co. default their destructive tools to "ask", so only hand-set permissions count here.
     hasAskPermission: mcpServers.some(
-      (s) => !s.oauth_provider && Object.values(parseToolPermissions(s.tool_permissions_json)).includes("ask"),
+      (s) =>
+        !s.oauth_provider &&
+        Object.entries(parseToolPermissions(s.tool_permissions_json)).some(
+          ([tool, mode]) => mode === "ask" && !isSeededAskTool(s.name, tool),
+        ),
     ),
     googleConnected: mcpServers.some((s) => s.oauth_provider === "google"),
     ragDocumentCount: ragDocuments.length,
@@ -817,7 +830,7 @@ export default function App() {
       url: resolved.entry.install.kind === "remoteHttp" ? resolved.entry.install.url : null,
       env_refs_json: JSON.stringify(envRefs),
       trust_tier: resolved.trustTier,
-      tool_permissions_json: "{}",
+      tool_permissions_json: JSON.stringify(initialToolPermissions(resolved.entry.id)),
       autostart: 0,
       cached_tools_json: "[]",
       oauth_provider: null,
@@ -837,7 +850,7 @@ export default function App() {
   /** True when at least one *running* MCP server is a real web-search / page-reader / academic tool. */
   function hasResearchTools(): boolean {
     return Object.entries(mcpToolsByServer).some(([serverId, tools]) => {
-      if (tools.length === 0) return false;
+      if (tools.length === 0 || mutedServers.has(serverId)) return false;
       const server = mcpServers.find((s) => s.id === serverId);
       return isResearchServer(server?.name, tools.map((t) => t.name));
     });
@@ -870,6 +883,11 @@ export default function App() {
           trustTier: computeTrustTier(entry),
         });
       }
+      // Asking to set research up means these should be usable again, even if switched off for the chat.
+      muteServers(
+        mcpServers.filter((s) => researchNames.has(s.name)).map((s) => s.id),
+        false,
+      );
       // Start already-installed research servers that aren't currently reporting tools (i.e. stopped).
       const running = new Set(
         Object.keys(mcpToolsByServer).filter((id) => (mcpToolsByServer[id]?.length ?? 0) > 0),
@@ -1064,6 +1082,7 @@ export default function App() {
         });
       }
       setMcpToolsByServer((prev) => ({ ...prev, [result.serverId]: result.tools }));
+      muteServers([result.serverId], false);
     }
     // oauth_connect already started each connection Rust-side (host.start_remote), so there's no
     // need to call handleStartMcpServer here the way handleInstallFromCatalog does.
@@ -1171,7 +1190,8 @@ export default function App() {
 
   function buildMcpTools(serverIdFilter?: string): ToolSet | undefined {
     const entries = Object.entries(mcpToolsByServer).flatMap(([serverId, tools]) => {
-      if (serverIdFilter && serverId !== serverIdFilter) return [];
+      // The Course's tool probe asks for one server by id; muting only applies to the chat's own set.
+      if (serverIdFilter ? serverId !== serverIdFilter : mutedServers.has(serverId)) return [];
       const server = mcpServers.find((s) => s.id === serverId);
       const permissions = parseToolPermissions(server?.tool_permissions_json ?? "{}");
       return tools.flatMap((tool) => {
@@ -1790,11 +1810,6 @@ export default function App() {
 
   return (
     <div className="app-frame">
-      <AppTopBar
-        mode={showCourse ? "course" : "chat"}
-        onChange={(mode: AppMode) => setShowCourse(mode === "course")}
-        courseProgressPercent={courseProgress(COURSE_MODULES, courseDone).percent}
-      />
       <div className="app-shell">
       <Sidebar
         conversations={conversations}
@@ -1802,20 +1817,21 @@ export default function App() {
         collapsed={sidebarCollapsed}
         onToggleCollapsed={toggleSidebar}
         disabled={isStreaming}
-        mcpRunningCount={mcpServers.filter((s) => !s.oauth_provider && s.id in mcpToolsByServer).length}
-        pluginsRunningCount={mcpServers.filter((s) => s.oauth_provider && s.id in mcpToolsByServer).length}
+        connectionsRunningCount={mcpServers.filter((s) => s.id in mcpToolsByServer).length}
         activeProviderCount={activeProviders.filter((p) => p.enabled).length}
         onNewChat={handleNewChat}
         onSelectConversation={handleSelectConversation}
         onDeleteConversation={handleDeleteConversation}
         onRenameConversation={handleRenameConversation}
         onOpenProviders={() => setShowProviders(true)}
-        onOpenMcp={() => setShowMcp(true)}
+        onOpenConnections={() => setConnectionsTab("installed")}
         onOpenLibrary={() => setShowLibrary(true)}
-        onOpenPlugins={() => setShowPlugins(true)}
         onOpenAppSettings={() => setShowAppSettings(true)}
         libraryDocCount={ragDocuments.length}
         hidden={showCourse}
+        mode={showCourse ? "course" : "chat"}
+        onModeChange={handleModeChange}
+        courseProgressPercent={courseProgress(COURSE_MODULES, courseDone).percent}
       />
 
       {showCourse && (
@@ -1825,6 +1841,7 @@ export default function App() {
             documents={ragDocuments}
             collapsed={sidebarCollapsed}
             onToggleCollapsed={toggleSidebar}
+            onModeChange={handleModeChange}
             appState={courseAppState}
             done={courseDone}
             notes={courseNotes}
@@ -1861,9 +1878,9 @@ export default function App() {
       )}
 
       {/* The chat stays mounted while the Course is open so an in-flight reply isn't lost. */}
-      <main className="main-panel" hidden={showCourse}>
-        <header className="app-header">
-          <h1>{activeTitle || t("chat.newChat")}</h1>
+      <main className="main-panel" hidden={showCourse} data-tauri-drag-region>
+        <header className="app-header" data-tauri-drag-region>
+          <h1 data-tauri-drag-region>{activeTitle || t("chat.newChat")}</h1>
           {messages.length > 0 && (
             <div className="export-wrap">
               <button
@@ -2053,6 +2070,27 @@ export default function App() {
             >
               {attachBusy ? <IconLoader size={16} /> : <IconPaperclip size={16} />}
             </button>
+            <ToolsPicker
+              servers={mcpServers}
+              toolsByServer={mcpToolsByServer}
+              mutedServers={mutedServers}
+              onMuteServer={(id, mute) => muteServers([id], mute)}
+              onStart={async (server) => {
+                await handleStartMcpServer(server);
+                muteServers([server.id], false);
+              }}
+              researchMode={researchMode}
+              onResearchMode={setResearchMode}
+              hasResearchTools={hasResearchTools()}
+              installingResearchTools={installingResearchTools}
+              onInstallResearchTools={() => void handleInstallResearchTools()}
+              useLibrary={useLibrary}
+              onUseLibrary={setUseLibrary}
+              documentCount={ragDocuments.length}
+              onOpenLibrary={() => setShowLibrary(true)}
+              onOpenConnections={() => setConnectionsTab("installed")}
+              busy={isStreaming}
+            />
             <textarea
               ref={composerInputRef}
               className="composer-input"
@@ -2102,16 +2140,6 @@ export default function App() {
           onToggle={() => setLabExpanded(!labExpanded)}
           settings={chatSettings}
           onChange={handleChatSettingsChange}
-          researchMode={researchMode}
-          onResearchMode={setResearchMode}
-          hasResearchTools={hasResearchTools()}
-          installingResearchTools={installingResearchTools}
-          onInstallResearchTools={() => void handleInstallResearchTools()}
-          useLibrary={useLibrary}
-          onUseLibrary={setUseLibrary}
-          documentCount={ragDocuments.length}
-          onOpenLibrary={() => setShowLibrary(true)}
-          busy={isStreaming}
         />
       )}
 
@@ -2165,8 +2193,9 @@ export default function App() {
         />
       )}
 
-      {showMcp && (
+      {connectionsTab && (
         <McpPanel
+          initialTab={connectionsTab}
           servers={mcpServers.filter((s) => !s.oauth_provider)}
           toolsByServer={mcpToolsByServer}
           onAddFilesystem={handleAddFilesystemServer}
@@ -2176,19 +2205,15 @@ export default function App() {
           onUpdateEnv={handleUpdateMcpServerEnv}
           onEditFilesystemPath={handleEditFilesystemPath}
           onInstall={handleInstallFromCatalog}
-          onClose={() => setShowMcp(false)}
-        />
-      )}
-
-      {showPlugins && (
-        <PluginsPanel
-          connectors={CONNECTORS}
-          servers={mcpServers.filter((s) => s.oauth_provider)}
-          toolsByServer={mcpToolsByServer}
-          onUpdateServer={handleUpdateMcpServer}
-          onConnect={handleConnectPlugin}
-          onDisconnect={handleDisconnectPlugin}
-          onClose={() => setShowPlugins(false)}
+          accounts={{
+            connectors: CONNECTORS,
+            servers: mcpServers.filter((s) => s.oauth_provider),
+            toolsByServer: mcpToolsByServer,
+            onUpdateServer: handleUpdateMcpServer,
+            onConnect: handleConnectPlugin,
+            onDisconnect: handleDisconnectPlugin,
+          }}
+          onClose={() => setConnectionsTab(null)}
         />
       )}
 

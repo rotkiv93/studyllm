@@ -1,8 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { McpServerRow } from "../lib/db";
 import type { CatalogEntry } from "../lib/mcp";
-import { CURATED_ENTRIES, CURATED_ICONS, CURATED_META, curatedInDisplayOrder } from "../lib/curatedMcp";
+import {
+  CURATED_CATEGORIES,
+  CURATED_ENTRIES,
+  CURATED_ICONS,
+  CURATED_META,
+  curatedInDisplayOrder,
+  matchesSearch,
+  type CuratedCategory,
+} from "../lib/curatedMcp";
 import {
   clearCatalogCache,
   computeTrustTier,
@@ -27,6 +35,8 @@ export interface ResolvedInstall {
 interface Props {
   servers: McpServerRow[];
   onInstall: (resolved: ResolvedInstall) => Promise<void>;
+  /** The panel's search box; also searches the public directory. */
+  query: string;
 }
 
 const AVATAR_CLASSES = ["avatar-c0", "avatar-c1", "avatar-c2"];
@@ -80,9 +90,6 @@ function MarketplaceCard({
             <span>{t("market.tryAsking")}</span>
             “{t(`market.c.${meta.slug}.try` as MessageKey)}”
           </p>
-          <span className={`marketplace-needs marketplace-needs-${meta.needs}`}>
-            {t(`market.needs.${meta.needs}` as MessageKey)}
-          </span>
         </>
       ) : (
         <p className="marketplace-card-desc">{entry.description}</p>
@@ -91,6 +98,13 @@ function MarketplaceCard({
         <p className="marketplace-unsupported">{entry.install.reason}</p>
       )}
       <div className="marketplace-card-footer">
+        {meta ? (
+          <span className={`marketplace-needs marketplace-needs-${meta.needs}`}>
+            {t(`market.needs.${meta.needs}` as MessageKey)}
+          </span>
+        ) : (
+          <span />
+        )}
         {installed ? (
           <span className="marketplace-added">
             <IconCheck size={14} /> {t("market.added")}
@@ -105,9 +119,10 @@ function MarketplaceCard({
   );
 }
 
-export function McpMarketplace({ servers, onInstall }: Props) {
+export function McpMarketplace({ servers, onInstall, query }: Props) {
   const t = useT();
-  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<CuratedCategory | "all">("all");
+  const [showDirectory, setShowDirectory] = useState(false);
   const [entries, setEntries] = useState<CatalogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [source, setSource] = useState<"live" | "cache">("live");
@@ -123,15 +138,20 @@ export function McpMarketplace({ servers, onInstall }: Props) {
 
   const installedNames = new Set(servers.map((s) => s.name.toLowerCase()));
 
+  const latestSearch = useRef("");
+
   async function runSearch(q: string) {
+    latestSearch.current = q;
     setLoading(true);
     setSearchError(null);
     // Instant paint: show whatever's cached for this query right away, then revalidate live and
     // swap in the fresh results when they land (stale-while-revalidate). The Popular section
     // (curated) renders independently and doesn't wait on either.
     const cached = await getCachedCatalog(q);
+    if (latestSearch.current !== q) return;
     setEntries(cached);
     const result = await searchCatalog(q);
+    if (latestSearch.current !== q) return;
     setEntries(result.entries);
     setSource(result.source);
     setCacheAgeMs(result.cacheAgeMs);
@@ -139,10 +159,11 @@ export function McpMarketplace({ servers, onInstall }: Props) {
     setLoading(false);
   }
 
+  // Curated cards filter instantly; the directory is a network search, so it waits for a pause in typing.
   useEffect(() => {
-    runSearch("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const timer = setTimeout(() => void runSearch(query.trim()), query ? 400 : 0);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   function openInstall(entry: CatalogEntry) {
     setInstallError(null);
@@ -203,97 +224,99 @@ export function McpMarketplace({ servers, onInstall }: Props) {
     }
   }
 
-  const query_ = query.trim();
-  // Popular = the curated catalog, shown only on the empty-query landing view and de-duped against
-  // anything already installed. It's a static import, so it paints instantly — no network wait.
-  const notInstalled = (e: CatalogEntry) => !installedNames.has(e.name.toLowerCase());
-  const startHere = query_ ? [] : curatedInDisplayOrder("start").filter(notInstalled);
-  const withAccount = query_ ? [] : curatedInDisplayOrder("account").filter(notInstalled);
-  const popular = [...startHere, ...withAccount];
+  const searching = query.trim() !== "";
+  // Ours paint instantly (a static import) and are hidden once installed: they are on the first tab.
+  const curated = curatedInDisplayOrder()
+    .filter((e) => !installedNames.has(e.name.toLowerCase()))
+    .filter((e) => {
+      const { slug, category: c } = CURATED_META[e.id];
+      return (
+        (category === "all" || category === c) &&
+        matchesSearch(query, e.name, t(`market.c.${slug}.does` as MessageKey), t(`market.category.${c}` as MessageKey))
+      );
+    });
+  const groups = CURATED_CATEGORIES.map((c) => ({
+    category: c,
+    entries: curated.filter((e) => CURATED_META[e.id].category === c),
+  })).filter((g) => g.entries.length > 0);
   const curatedNames = new Set(CURATED_ENTRIES.map((e) => e.name.toLowerCase()));
-  const rest = entries.filter((e) => !curatedNames.has(e.name.toLowerCase()));
+  const directory = entries.filter((e) => !curatedNames.has(e.name.toLowerCase()));
+  const directoryOpen = searching || showDirectory;
 
   return (
     <>
-      <p className="settings-hint">{t("market.intro")}</p>
-
-      <form
-        className="marketplace-search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          runSearch(query);
-        }}
-      >
-        <input
-          placeholder={t("market.searchPlaceholder")}
-          value={query}
-          onChange={(e) => setQuery(e.currentTarget.value)}
-        />
-        <button type="submit" className="btn btn-primary" disabled={loading}>
-          {loading ? t("market.searching") : t("market.search")}
-        </button>
-      </form>
-
-      {source === "cache" && (
-        <p className="notice">
-          {t("market.cacheNotice", {
-            error: searchError ? t("market.cacheError", { error: searchError }) : "",
-            age:
-              cacheAgeMs != null
-                ? t("market.cacheAge", { minutes: Math.round(cacheAgeMs / 60000) })
-                : "",
-          })}{" "}
+      <div className="conn-chips" role="group" aria-label={t("market.categories")}>
+        {(["all", ...CURATED_CATEGORIES] as const).map((c) => (
           <button
+            key={c}
             type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={async () => {
-              await clearCatalogCache();
-              runSearch(query);
-            }}
+            className={`conn-chip${category === c ? " conn-chip-active" : ""}`}
+            aria-pressed={category === c}
+            onClick={() => setCategory(c)}
           >
-            {t("market.clearCache")}
+            {t(`market.category.${c}` as MessageKey)}
           </button>
-        </p>
-      )}
-
-      {startHere.length > 0 && (
-        <>
-          <h3 className="mcp-section-title">{t("market.section.popular")}</h3>
-          <p className="settings-hint">{t("market.section.popularHint")}</p>
-          <ul className="marketplace-grid">
-            {startHere.map((entry) => (
-              <MarketplaceCard key={entry.id} entry={entry} installed={false} onInstall={() => openInstall(entry)} />
-            ))}
-          </ul>
-        </>
-      )}
-
-      {withAccount.length > 0 && (
-        <>
-          <h3 className="mcp-section-title">{t("market.section.account")}</h3>
-          <p className="settings-hint">{t("market.section.accountHint")}</p>
-          <ul className="marketplace-grid">
-            {withAccount.map((entry) => (
-              <MarketplaceCard key={entry.id} entry={entry} installed={false} onInstall={() => openInstall(entry)} />
-            ))}
-          </ul>
-        </>
-      )}
-
-      {popular.length > 0 && <h3 className="mcp-section-title">{t("market.section.all")}</h3>}
-      <ul className="marketplace-grid">
-        {rest.map((entry) => (
-          <MarketplaceCard
-            key={entry.id}
-            entry={entry}
-            installed={installedNames.has(entry.name.toLowerCase())}
-            onInstall={() => openInstall(entry)}
-          />
         ))}
-        {!loading && entries.length === 0 && (
-          <li className="empty-state">{t("market.empty")}</li>
+      </div>
+
+      {groups.map((group) => (
+        <section key={group.category} className="conn-section">
+          <h3 className="conn-section-title">{t(`market.category.${group.category}` as MessageKey)}</h3>
+          <ul className="marketplace-grid">
+            {group.entries.map((entry) => (
+              <MarketplaceCard key={entry.id} entry={entry} installed={false} onInstall={() => openInstall(entry)} />
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      <section className="conn-section">
+        {!directoryOpen ? (
+          <div className="conn-empty">
+            <p>{t("market.directoryHint")}</p>
+            <button type="button" className="btn btn-secondary" onClick={() => setShowDirectory(true)}>
+              {t("market.directoryShow")}
+            </button>
+          </div>
+        ) : (
+          <>
+            <h3 className="conn-section-title">{t("market.section.all")}</h3>
+            {source === "cache" && !loading && (
+              <p className="notice">
+                {t("market.cacheNotice", {
+                  error: searchError ? t("market.cacheError", { error: searchError }) : "",
+                  age:
+                    cacheAgeMs != null
+                      ? t("market.cacheAge", { minutes: Math.round(cacheAgeMs / 60000) })
+                      : "",
+                })}{" "}
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={async () => {
+                    await clearCatalogCache();
+                    void runSearch(query.trim());
+                  }}
+                >
+                  {t("market.clearCache")}
+                </button>
+              </p>
+            )}
+            {loading && <p className="settings-hint">{t("market.searching")}</p>}
+            <ul className="marketplace-grid">
+              {directory.map((entry) => (
+                <MarketplaceCard
+                  key={entry.id}
+                  entry={entry}
+                  installed={installedNames.has(entry.name.toLowerCase())}
+                  onInstall={() => openInstall(entry)}
+                />
+              ))}
+            </ul>
+            {!loading && directory.length === 0 && <p className="settings-hint">{t("market.empty")}</p>}
+          </>
         )}
-      </ul>
+      </section>
 
       {installTarget && (
         <div className="settings-overlay">

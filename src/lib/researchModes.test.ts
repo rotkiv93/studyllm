@@ -7,6 +7,10 @@ describe("isResearchServer", () => {
     expect(isResearchServer("Wikipedia", ["search_wikipedia", "get_article"])).toBe(true);
     expect(isResearchServer("OpenAlex — academic search", ["search_works"])).toBe(true);
     expect(isResearchServer("Brave Search", ["brave_web_search", "brave_local_search"])).toBe(true);
+    expect(isResearchServer("Tavily Search", ["tavily_search"])).toBe(true);
+    expect(isResearchServer("PubMed", ["pubmed_search_articles"])).toBe(true);
+    expect(isResearchServer("Calculator", ["calculate"])).toBe(false);
+    expect(isResearchServer("Context7", ["resolve-library-id", "query-docs"])).toBe(false);
   });
 
   it("does NOT count personal/workspace connectors whose tools merely contain 'search'", () => {
