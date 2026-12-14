@@ -33,6 +33,8 @@ Student feature roadmap: `C:\Users\47852\.claude\plans\lets-think-what-are-effer
   Workspace REST). `host.rs` (`RunningServer::{Remote,Native}`), `runtime.rs` (npx/uvx bootstrap),
   `registry.rs` (registry search, shared `OnceLock<reqwest::Client>`), `commands.rs` (Tauri surface +
   `mcp://server-status-changed` / `mcp://runtime-log` / `mcp://server-log` events).
+  Uses `rmcp` 3.x and asks servers for protocol `2025-11-25`, the newest with an `initialize` handshake: rmcp's
+  own default (`2026-07-28`) is refused by servers such as Microsoft Learn (`client_info()` in `mcp/host.rs`).
 - **OAuth "Plugins"** (`src-tauri/src/oauth/`): PKCE + loopback-redirect Google sign-in, feeding
   `McpHost::start_native` with an auto-refreshed access token.
 
@@ -520,11 +522,8 @@ any future OAuth remote-HTTP server, even though Google no longer uses that path
 - `.github/workflows/security.yml` (PR + weekly): `npm audit --omit=dev
   --audit-level=high` (lockfile only), `cargo audit`, dependency-review on PRs; CodeQL (JS/TS, Rust,
   Actions) runs weekly/on demand only because it is slow.
-  Known-accepted RustSec advisories go in `src-tauri/.cargo/audit.toml`, each with a reason: currently
-  `rmcp` RUSTSEC-2026-0189 (server-transport DNS rebinding; we only use the client).
-  **Open:** `rmcp` 0.9 still trips RUSTSEC-2026-0462 (unbounded response buffering in the Streamable HTTP client),
-  so `cargo audit` stays red until the upgrade to rmcp 3.x (with reqwest 0.13) is made and tried against real
-  MCP servers. Unmaintained-crate warnings (GTK3/zbus via Tauri) don't fail the job.
+  Known-accepted RustSec advisories go in `src-tauri/.cargo/audit.toml`, each with a reason (currently none).
+  Unmaintained-crate warnings (GTK3/zbus via Tauri) don't fail the job.
 - `dependency-review` needs the repo's **Dependency graph** enabled (Settings → Security) — until it is,
   that job fails with "not supported on this repository".
 - `.github/workflows/labeler.yml` + `.github/labeler.yml`: auto-labels PRs by path
