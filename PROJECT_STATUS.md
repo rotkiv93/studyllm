@@ -290,6 +290,14 @@ send twice). A user-pressed Stop (`AbortError`) is not written to the crash log.
 
 `McpPanel` is the **Connections** panel: `Installed` / `Discover` / `Accounts` tabs; `McpMarketplace` and
 `PluginsBody` (`PluginsPanel.tsx`) are inline tab content, not their own overlays. Its install-confirmation step is the one remaining true nested modal.
+The panel is a fixed-size frame (title, tabs with counts, one line explaining the tab, one search box) over a
+single scrolling body. The search box is per tab and clears on switching; Escape empties it before closing
+the panel. **Installed** is a card grid (opening tools, logs or edit spans the row) and searches name,
+plain description and tool names. **Discover** filters curated cards instantly by kind chips
+(`CURATED_META.category`: research / files / helpers) and text (`matchesSearch`, accent-insensitive); the
+public directory is searched after a 400 ms pause, or opened with "Browse the full directory".
+**Accounts** search narrows the service tiles by service or tool name. This replaces the "Start here" /
+"Connect your accounts" headings described above (ordering within a kind is unchanged).
 
 **Interface language (`src/lib/i18n.tsx`, `src/lib/locales/`)** — ES/EN toggle, Spanish default,
 persisted in `localStorage` under `studyllm.lang`. Components read strings via `useT()`.

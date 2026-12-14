@@ -11,7 +11,9 @@ are described on the [Releases page](https://github.com/rotkiv93/studyllm/releas
   the left bar.
 - New tools button next to the message box: switch Deep Research, your documents and each connected tool
   on or off for the chat, and start stopped ones, without opening Settings.
-- "Tools & Connections" and "Accounts (Plugins)" are now one **Connections** panel.
+- "Tools & Connections" and "Accounts (Plugins)" are now one **Connections** panel, redesigned: a search
+  box on every tab, tools shown as cards with a plain description, and filters by kind (research, files,
+  helpers) when looking for new ones.
 - Six new tools to discover: PubMed, MarkItDown, Sequential Thinking, Calculator, Context7 and Tavily
   search.
 

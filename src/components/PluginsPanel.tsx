@@ -8,9 +8,12 @@ import {
 import { getToolPermission, parseToolPermissions, type McpToolInfo, type ToolPermissionMode } from "../lib/mcp";
 import { onOAuthProgress, type OAuthProgressPhase } from "../lib/oauth";
 import { IconPlug } from "./icons";
+import { matchesSearch } from "../lib/curatedMcp";
 import { useT, type MessageKey } from "../lib/i18n";
 
 export interface PluginsBodyProps {
+  /** The panel's search box: narrows the service tiles by service or tool name. */
+  query?: string;
   connectors: OAuthConnector[];
   servers: McpServerRow[];
   toolsByServer: Record<string, McpToolInfo[]>;
@@ -228,6 +231,7 @@ export function PluginsBody({
   onUpdateServer,
   onConnect,
   onDisconnect,
+  query = "",
 }: PluginsBodyProps) {
   const t = useT();
   const [busyConnectorId, setBusyConnectorId] = useState<string | null>(null);
@@ -290,6 +294,18 @@ export function PluginsBody({
   async function setToolMode(server: McpServerRow, toolName: string, mode: ToolPermissionMode) {
     const permissions = parseToolPermissions(server.tool_permissions_json);
     await onUpdateServer(server.id, { tool_permissions_json: JSON.stringify({ ...permissions, [toolName]: mode }) });
+  }
+
+  /** A search for the account itself keeps every tile; otherwise only the services that match. */
+  function matchesTarget(connector: OAuthConnector) {
+    return (target: OAuthConnectorTarget) => {
+      const server = servers.find((s) => s.id === target.serverId);
+      const tools = server ? (toolsByServer[server.id] ?? cachedTools(server)) : [];
+      return (
+        matchesSearch(query, connector.displayName) ||
+        matchesSearch(query, target.name, ...tools.map((tool) => `${tool.name} ${tool.description ?? ""}`))
+      );
+    };
   }
 
   return (
@@ -370,7 +386,7 @@ export function PluginsBody({
             {status === "reconnect" && !isBusy && !hasError && <p className="pl-banner">{t("plugins.notLive")}</p>}
 
             <div className="pl-tiles">
-              {connector.targets.map((target) => {
+              {connector.targets.filter(matchesTarget(connector)).map((target) => {
                 const server = servers.find((s) => s.id === target.serverId);
                 const tools = server ? (toolsByServer[server.id] ?? cachedTools(server)) : [];
                 const permissions = server ? parseToolPermissions(server.tool_permissions_json) : {};

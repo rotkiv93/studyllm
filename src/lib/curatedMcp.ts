@@ -82,12 +82,17 @@ export const CURATED_ICONS: Record<string, string> = {
 /** What a server asks of the student before it works — drives the badge on its Discover card. */
 export type CuratedNeeds = "none" | "folder" | "key";
 
+export const CURATED_CATEGORIES = ["research", "files", "helpers"] as const;
+export type CuratedCategory = (typeof CURATED_CATEGORIES)[number];
+
 export interface CuratedMeta {
   /** Locale key stem: `market.c.<slug>.does` / `.try`. */
   slug: string;
   /** `start` = works straight away; `account` = needs a token or key from another service. */
   group: "start" | "account";
   needs: CuratedNeeds;
+  /** What it is for — the filter chips and headings of the Discover tab. */
+  category: CuratedCategory;
 }
 
 /**
@@ -97,26 +102,26 @@ export interface CuratedMeta {
  * utility ones, then the ones that need a token. The student-facing copy lives in the locale files.
  */
 export const CURATED_META: Record<string, CuratedMeta> = {
-  "curated:filesystem": { slug: "filesystem", group: "start", needs: "folder" },
-  "curated:fetch": { slug: "fetch", group: "start", needs: "none" },
-  "curated:duckduckgo": { slug: "duckduckgo", group: "start", needs: "none" },
-  "curated:youtube": { slug: "youtube", group: "start", needs: "none" },
-  "curated:wikipedia": { slug: "wikipedia", group: "start", needs: "none" },
-  "curated:openalex": { slug: "openalex", group: "start", needs: "none" },
-  "curated:arxiv": { slug: "arxiv", group: "start", needs: "none" },
-  "curated:pubmed": { slug: "pubmed", group: "start", needs: "none" },
-  "curated:obsidian": { slug: "obsidian", group: "start", needs: "folder" },
-  "curated:markitdown": { slug: "markitdown", group: "start", needs: "none" },
-  "curated:memory": { slug: "memory", group: "start", needs: "none" },
-  "curated:sequential-thinking": { slug: "thinking", group: "start", needs: "none" },
-  "curated:calculator": { slug: "calculator", group: "start", needs: "none" },
-  "curated:context7": { slug: "context7", group: "start", needs: "none" },
-  "curated:time": { slug: "time", group: "start", needs: "none" },
-  "curated:notion": { slug: "notion", group: "account", needs: "key" },
-  "curated:zotero": { slug: "zotero", group: "account", needs: "key" },
-  "curated:github": { slug: "github", group: "account", needs: "key" },
-  "curated:tavily": { slug: "tavily", group: "account", needs: "key" },
-  "curated:brave-search": { slug: "brave", group: "account", needs: "key" },
+  "curated:filesystem": { slug: "filesystem", group: "start", needs: "folder", category: "files" },
+  "curated:fetch": { slug: "fetch", group: "start", needs: "none", category: "research" },
+  "curated:duckduckgo": { slug: "duckduckgo", group: "start", needs: "none", category: "research" },
+  "curated:youtube": { slug: "youtube", group: "start", needs: "none", category: "research" },
+  "curated:wikipedia": { slug: "wikipedia", group: "start", needs: "none", category: "research" },
+  "curated:openalex": { slug: "openalex", group: "start", needs: "none", category: "research" },
+  "curated:arxiv": { slug: "arxiv", group: "start", needs: "none", category: "research" },
+  "curated:pubmed": { slug: "pubmed", group: "start", needs: "none", category: "research" },
+  "curated:obsidian": { slug: "obsidian", group: "start", needs: "folder", category: "files" },
+  "curated:markitdown": { slug: "markitdown", group: "start", needs: "none", category: "files" },
+  "curated:memory": { slug: "memory", group: "start", needs: "none", category: "helpers" },
+  "curated:sequential-thinking": { slug: "thinking", group: "start", needs: "none", category: "helpers" },
+  "curated:calculator": { slug: "calculator", group: "start", needs: "none", category: "helpers" },
+  "curated:context7": { slug: "context7", group: "start", needs: "none", category: "helpers" },
+  "curated:time": { slug: "time", group: "start", needs: "none", category: "helpers" },
+  "curated:notion": { slug: "notion", group: "account", needs: "key", category: "files" },
+  "curated:zotero": { slug: "zotero", group: "account", needs: "key", category: "research" },
+  "curated:github": { slug: "github", group: "account", needs: "key", category: "helpers" },
+  "curated:tavily": { slug: "tavily", group: "account", needs: "key", category: "research" },
+  "curated:brave-search": { slug: "brave", group: "account", needs: "key", category: "research" },
 };
 
 /** The curated entries in {@link CURATED_META} order, optionally limited to one group. */
@@ -127,15 +132,40 @@ export function curatedInDisplayOrder(group?: CuratedMeta["group"]): CatalogEntr
     .filter((e): e is CatalogEntry => !!e);
 }
 
+/** Lower-case and without accents, so "musica" finds "Música". */
+export function searchKey(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim();
+}
+
+/** Whether every word of `query` appears somewhere in the given texts. An empty query matches. */
+export function matchesSearch(query: string, ...texts: (string | null | undefined)[]): boolean {
+  const haystack = searchKey(texts.filter(Boolean).join(" "));
+  return searchKey(query)
+    .split(/\s+/)
+    .every((word) => haystack.includes(word));
+}
+
+/** The curated entry an installed server came from, matched by name. */
+export function curatedByName(name: string): CatalogEntry | undefined {
+  const n = name.trim().toLowerCase();
+  return CURATED_ENTRIES.find((e) => e.name.toLowerCase() === n);
+}
+
 /** Icon for an installed server: matched by name against the curated list, then Google's, else a plug. */
 export function mcpServerIcon(name: string): string {
   const n = name.trim().toLowerCase();
-  const curated = CURATED_ENTRIES.find((e) => e.name.toLowerCase() === n);
+  const curated = curatedByName(name);
   if (curated) return CURATED_ICONS[curated.id] ?? "🔌";
   if (n.includes("gmail")) return "✉️";
   if (n.includes("calendar")) return "📅";
   if (n.includes("drive")) return "🗂️";
   if (n.includes("tasks")) return "✅";
+  if (n.includes("docs")) return "📝";
+  if (n.includes("sheets")) return "📊";
   if (n.includes("filesystem")) return "📁";
   return "🔌";
 }

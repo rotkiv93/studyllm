@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   CURATED_ASK_TOOLS,
+  CURATED_CATEGORIES,
+  curatedByName,
+  matchesSearch,
+  mcpServerIcon,
   CURATED_ENTRIES,
   CURATED_META,
   curatedInDisplayOrder,
@@ -48,6 +52,30 @@ describe("initial tool permissions", () => {
 
   it("only seeds tools for servers that are in the catalog", () => {
     for (const id of Object.keys(CURATED_ASK_TOOLS)) expect(CURATED_META[id]).toBeDefined();
+  });
+});
+
+describe("server icons", () => {
+  it("gives every Google service its own icon", () => {
+    const names = ["Gmail", "Google Calendar", "Google Tasks", "Google Drive", "Google Docs", "Google Sheets"];
+    expect(new Set(names.map(mcpServerIcon)).size).toBe(names.length);
+  });
+});
+
+describe("searching the catalog", () => {
+  it("ignores case and accents, and needs every word", () => {
+    expect(matchesSearch("musica PDF", "Convierte Música y pdf")).toBe(true);
+    expect(matchesSearch("pdf slides", "Reads PDF files")).toBe(false);
+    expect(matchesSearch("  ", "anything")).toBe(true);
+  });
+
+  it("finds the curated entry behind an installed server", () => {
+    expect(curatedByName("pubmed")?.id).toBe("curated:pubmed");
+    expect(curatedByName("My own server")).toBeUndefined();
+  });
+
+  it("files every curated server under a known category", () => {
+    for (const meta of Object.values(CURATED_META)) expect(CURATED_CATEGORIES).toContain(meta.category);
   });
 });
 

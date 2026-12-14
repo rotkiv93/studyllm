@@ -125,7 +125,10 @@
   --titlebar-inset-top: 3rem;
   --titlebar-inset-left: 5.25rem;
   --window-inset-top: 1.25rem;
-  --tools-popover-width: 21rem;
+  --tools-popover-width: 23rem;
+  --conn-panel-width: 66rem;
+  --conn-panel-height: 48rem;
+  --conn-card-min: 15.5rem;
 
   color-scheme: light;
   color: var(--color-text-primary);
@@ -1907,38 +1910,6 @@ li.provider-edit-row {
   letter-spacing: 0.03em;
 }
 
-.mcp-search {
-  width: 100%;
-}
-
-.mcp-card-list {
-  min-height: 0;
-  min-width: 0;
-}
-
-li.mcp-server-card {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  flex-wrap: nowrap;
-  gap: var(--space-2);
-  min-width: 0;
-  width: 100%;
-}
-
-.mcp-server-card > .provider-row-main,
-.mcp-server-card > .provider-row-actions {
-  width: 100%;
-  min-width: 0;
-}
-
-li.mcp-server-card.mcp-server-card-empty {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-}
-
 .mcp-path-edit {
   display: flex;
   align-items: center;
@@ -2103,15 +2074,6 @@ li.tool-perm-row {
    Marketplace
    ========================================================================== */
 
-.marketplace-search {
-  display: flex;
-  gap: var(--space-2);
-}
-
-.marketplace-search input {
-  flex: 1;
-}
-
 .marketplace-unsupported {
   color: var(--color-danger);
 }
@@ -2147,8 +2109,8 @@ li.tool-perm-row {
 
 .marketplace-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
-  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(var(--conn-card-min), 1fr));
+  gap: var(--space-3);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -6265,6 +6227,10 @@ li.marketplace-card:hover {
   position: absolute;
   top: var(--space-2);
   right: var(--space-2);
+  /* WebKit shrinks an absolutely placed aspect-ratio button to a sliver, so size it outright. */
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
 }
 
 .sidebar-collapsed .sidebar-body {
@@ -6746,10 +6712,6 @@ li.marketplace-card:hover {
 }
 
 /* MCP and Accounts, simplified: compact cards, secondary actions under a menu */
-.mcp-server-card {
-  padding: var(--space-2) var(--space-3);
-}
-
 .mcp-more {
   position: relative;
 }
@@ -6780,8 +6742,24 @@ li.marketplace-card:hover {
   box-shadow: var(--shadow-md);
 }
 
+/* One list of actions: same size, same left edge, no boxes. */
 .mcp-more-menu .btn {
   justify-content: flex-start;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.mcp-more-menu .btn:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.mcp-more-menu .mcp-autostart-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.35em 0.75em;
+  font-size: var(--font-size-sm);
 }
 
 .plugin-list {
@@ -6844,34 +6822,6 @@ li.marketplace-card:hover {
 
 .plugin-row-action {
   flex-shrink: 0;
-}
-
-/* One row per server: name on the left, actions on the right; anything that opens below spans both. */
-li.mcp-server-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: var(--space-3);
-  row-gap: var(--space-2);
-}
-
-li.mcp-server-card > .provider-row-main,
-li.mcp-server-card > .provider-row-actions {
-  width: auto;
-}
-
-li.mcp-server-card > .provider-row-main .provider-model {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-li.mcp-server-card > :not(.provider-row-main):not(.provider-row-actions) {
-  grid-column: 1 / -1;
-}
-
-li.mcp-server-card.mcp-server-card-empty {
-  display: flex;
 }
 
 li.plugin-row {
@@ -7659,4 +7609,291 @@ li.plugin-row {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ==========================================================================
+   Connections panel: a fixed frame (title, tabs, search) over one scrolling body,
+   so switching tabs never resizes or re-centres the dialog.
+   ========================================================================== */
+
+.settings-panel.connections-panel {
+  width: min(var(--conn-panel-width), 95vw);
+  height: min(var(--conn-panel-height), 92vh);
+  max-height: none;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.conn-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.connections-panel .mcp-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  font-size: var(--font-size-base);
+}
+
+.connections-panel .mcp-tab-btn-active {
+  color: var(--color-accent);
+}
+
+.conn-tab-count {
+  min-width: 1.25rem;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.conn-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.conn-lead {
+  flex: 1 1 18rem;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.conn-search {
+  flex: 0 1 19rem;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  color: var(--color-text-muted);
+}
+
+.conn-search:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow-focus);
+}
+
+.conn-search input,
+.conn-search input:focus,
+.conn-search input:focus-visible {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+.conn-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-6) var(--space-6);
+}
+
+.conn-body > * {
+  flex-shrink: 0;
+}
+
+.conn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--conn-card-min), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conn-grid > li.provider-edit-row,
+.conn-card-open {
+  grid-column: 1 / -1;
+}
+
+.conn-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.conn-card-running {
+  border-color: var(--color-success-soft-border);
+}
+
+.conn-card-suggested {
+  border-style: dashed;
+}
+
+.conn-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.conn-card-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  font-size: var(--font-size-xl);
+}
+
+.conn-card-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.conn-card-title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conn-card-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-xs);
+}
+
+.conn-state::before {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: var(--space-1);
+  border-radius: var(--radius-full);
+  background: currentColor;
+}
+
+.conn-card-desc {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
+  overflow-wrap: anywhere;
+}
+
+.conn-card-path {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+}
+
+.conn-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+
+.conn-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  text-align: center;
+  color: var(--color-text-secondary);
+}
+
+.conn-empty p {
+  margin: 0;
+}
+
+.conn-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.conn-chip {
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.conn-chip-active,
+.conn-chip-active:hover {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-text-on-accent);
+}
+
+.conn-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.conn-section-title {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Discover cards, given room: nothing is clipped and the sample question reads as a quote. */
+.connections-panel li.marketplace-card {
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-surface);
+}
+
+.connections-panel .marketplace-card-avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-xl);
+}
+
+.connections-panel .marketplace-card-desc-full {
+  display: block;
+  font-size: var(--font-size-sm);
+}
+
+.connections-panel .marketplace-card-try {
+  display: block;
+  flex-shrink: 0;
+}
+
+.connections-panel .marketplace-card-footer {
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }

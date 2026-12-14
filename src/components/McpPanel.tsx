@@ -1,4 +1,4 @@
-import { mcpServerIcon } from "../lib/curatedMcp";
+import { CURATED_META, curatedByName, matchesSearch, mcpServerIcon } from "../lib/curatedMcp";
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { McpServerRow } from "../lib/db";
@@ -20,6 +20,7 @@ import { PluginsBody, type PluginsBodyProps } from "./PluginsPanel";
 import { trustTierLabelKey, type TrustTier } from "../lib/mcpCatalog";
 import { useT, type MessageKey } from "../lib/i18n";
 import { useEscapeClose } from "../lib/useEscapeClose";
+import { IconCompass, IconKey, IconPlug, IconSearch, IconTool, IconX } from "./icons";
 
 const MAX_LOG_LINES_PER_SERVER = 300;
 
@@ -61,10 +62,10 @@ interface Props {
 
 export type ConnectionsTab = "installed" | "discover" | "accounts";
 
-const TABS: { id: ConnectionsTab; key: MessageKey }[] = [
-  { id: "installed", key: "mcp.tab.installed" },
-  { id: "discover", key: "mcp.tab.discover" },
-  { id: "accounts", key: "mcp.tab.accounts" },
+const TABS: { id: ConnectionsTab; key: MessageKey; icon: typeof IconPlug }[] = [
+  { id: "installed", key: "mcp.tab.installed", icon: IconTool },
+  { id: "discover", key: "mcp.tab.discover", icon: IconCompass },
+  { id: "accounts", key: "mcp.tab.accounts", icon: IconKey },
 ];
 
 type Status = "stopped" | "starting" | "running" | "error";
@@ -401,10 +402,21 @@ export function McpPanel({
   }
 
   const hasFilesystem = servers.some((s) => s.kind === "filesystem");
-  const query = search.trim().toLowerCase();
-  const matchesQuery = (s: McpServerRow) => !query || s.name.toLowerCase().includes(query);
+  /** What the server is for, in plain words when it is one of ours; otherwise where it lives. */
+  function describeServer(s: McpServerRow): string {
+    const curated = curatedByName(s.name);
+    if (curated) return t(`market.c.${CURATED_META[curated.id].slug}.does` as MessageKey);
+    return s.url ?? s.command;
+  }
+  const matchesQuery = (s: McpServerRow) =>
+    matchesSearch(search, s.name, describeServer(s), ...(toolsByServer[s.id] ?? []).map((tool) => tool.name));
   const pinned = servers.filter(isPinned).filter(matchesQuery);
   const rest = servers.filter((s) => !isPinned(s)).filter(matchesQuery);
+
+  function switchTab(next: ConnectionsTab) {
+    setTab(next);
+    setSearch("");
+  }
 
   function renderServerCard(s: McpServerRow) {
     const status = statuses[s.id] ?? "stopped";
@@ -437,28 +449,74 @@ export function McpPanel({
     }
 
     return (
-      <li key={s.id} className="mcp-server-card">
-        <div className="provider-row-main">
-          <strong>
-            <span className="item-icon" aria-hidden="true">{mcpServerIcon(s.name)}</span>
-            {s.name}{" "}
-            <span
-              className={`trust-badge trust-${s.trust_tier}`}
-              title={t(`mcp.legend.${s.trust_tier}` as MessageKey)}
-            >
-              {t(trustTierLabelKey(s.trust_tier as TrustTier))}
+      <li key={s.id} className={`conn-card conn-card-${status}${managingToolsId === s.id || viewingLogsId === s.id ? " conn-card-open" : ""}`}>
+        <div className="conn-card-head">
+          <span className="conn-card-icon" aria-hidden="true">{mcpServerIcon(s.name)}</span>
+          <div className="conn-card-title">
+            <strong title={s.name}>{s.name}</strong>
+            <span className="conn-card-meta">
+              <span className={`conn-state mcp-status-${status}`}>{t(`mcp.status.${status}` as MessageKey)}</span>
+              <span
+                className={`trust-badge trust-${s.trust_tier}`}
+                title={t(`mcp.legend.${s.trust_tier}` as MessageKey)}
+              >
+                {t(trustTierLabelKey(s.trust_tier as TrustTier))}
+              </span>
             </span>
-          </strong>
-          <span className="provider-model">
-            {s.scoped_path ?? s.url ?? s.command}
-            {" · "}
-            <span className={`mcp-status mcp-status-${status}`}>
-              {t(`mcp.status.${status}` as MessageKey)}
-            </span>
-            {status === "error" && statusMessages[s.id] ? `: ${statusMessages[s.id]}` : ""}
-          </span>
+          </div>
+          <details className="mcp-more">
+            <summary className="btn btn-ghost btn-sm" aria-label={t("mcp.more")} title={t("mcp.more")}>
+              ⋯
+            </summary>
+            <div className="mcp-more-menu">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setViewingLogsId(viewingLogsId === s.id ? null : s.id)}
+                disabled={s.transport !== "stdio"}
+                title={s.transport !== "stdio" ? t("mcp.logsDisabledTitle") : t("mcp.logsTitle")}
+              >
+                {(logsByServer[s.id]?.length ?? 0) > 0
+                  ? t("mcp.logsWithCount", { count: logsByServer[s.id].length })
+                  : t("mcp.logs")}
+              </button>
+              <label className="mcp-autostart-toggle" title={t("mcp.autostartTitle")}>
+                <input
+                  type="checkbox"
+                  checked={!!s.autostart}
+                  onChange={(e) => onUpdateServer(s.id, { autostart: e.currentTarget.checked ? 1 : 0 })}
+                />
+                {t("mcp.autostart")}
+              </label>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingId(s.id)}>
+                {t("common.edit")}
+              </button>
+              <button type="button" className="btn btn-danger btn-sm" onClick={() => handleRemove(s)}>
+                {t("common.remove")}
+              </button>
+            </div>
+          </details>
         </div>
-        <div className="provider-row-actions">
+
+        <p className="conn-card-desc">{describeServer(s)}</p>
+        {s.scoped_path && (
+          <p className="conn-card-path" title={s.scoped_path}>
+            {s.scoped_path}
+          </p>
+        )}
+        {status === "error" && statusMessages[s.id] && <p className="error">{statusMessages[s.id]}</p>}
+
+        <div className="conn-card-actions">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setManagingToolsId(managingToolsId === s.id ? null : s.id)}
+            disabled={!tools || tools.length === 0}
+            aria-expanded={managingToolsId === s.id}
+            title={!tools || tools.length === 0 ? t("mcp.toolsDisabledTitle") : t("mcp.toolsTitle")}
+          >
+            {tools ? t("mcp.toolsWithCount", { count: tools.length }) : t("mcp.tools")}
+          </button>
           {status === "running" ? (
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleStop(s)}>
               {t("mcp.stop")}
@@ -473,53 +531,6 @@ export function McpPanel({
               {status === "starting" ? t("mcp.starting") : t("mcp.start")}
             </button>
           )}
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setManagingToolsId(managingToolsId === s.id ? null : s.id)}
-            disabled={!tools || tools.length === 0}
-            title={
-              !tools || tools.length === 0
-                ? t("mcp.toolsDisabledTitle")
-                : t("mcp.toolsTitle")
-            }
-          >
-            {tools ? t("mcp.toolsWithCount", { count: tools.length }) : t("mcp.tools")}
-          </button>
-          <details className="mcp-more">
-            <summary className="btn btn-ghost btn-sm" aria-label={t("mcp.more")} title={t("mcp.more")}>
-              ⋯
-            </summary>
-            <div className="mcp-more-menu">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setViewingLogsId(viewingLogsId === s.id ? null : s.id)}
-            disabled={s.transport !== "stdio"}
-            title={
-              s.transport !== "stdio" ? t("mcp.logsDisabledTitle") : t("mcp.logsTitle")
-            }
-          >
-            {(logsByServer[s.id]?.length ?? 0) > 0
-              ? t("mcp.logsWithCount", { count: logsByServer[s.id].length })
-              : t("mcp.logs")}
-          </button>
-          <label className="mcp-autostart-toggle" title={t("mcp.autostartTitle")}>
-            <input
-              type="checkbox"
-              checked={!!s.autostart}
-              onChange={(e) => onUpdateServer(s.id, { autostart: e.currentTarget.checked ? 1 : 0 })}
-            />
-            {t("mcp.autostart")}
-          </label>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingId(s.id)}>
-            {t("common.edit")}
-          </button>
-          <button type="button" className="btn btn-danger btn-sm" onClick={() => handleRemove(s)}>
-            {t("common.remove")}
-          </button>
-            </div>
-          </details>
         </div>
 
         {managingToolsId === s.id && tools && tools.length > 0 && (
@@ -553,71 +564,118 @@ export function McpPanel({
     );
   }
 
+  const counts: Record<ConnectionsTab, number | null> = {
+    installed: servers.length,
+    discover: null,
+    accounts: accounts.servers.filter((s) => s.id in accounts.toolsByServer).length,
+  };
+
   return (
     <div className="settings-overlay">
-      <div className="settings-panel settings-panel-wide settings-panel-tall">
-        <div className="settings-header">
-          <h2>
-            {t("mcp.title")} <span className="settings-header-term">{t("mcp.titleTerm")}</span>
-          </h2>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
-            {t("common.close")}
-          </button>
-        </div>
-
-        <div className="mcp-tabs" role="tablist">
-          {TABS.map(({ id, key }) => (
+      <div className="settings-panel connections-panel">
+        <header className="conn-header">
+          <div className="settings-header">
+            <h2>
+              {t("mcp.title")} <span className="settings-header-term">{t("mcp.titleTerm")}</span>
+            </h2>
             <button
-              key={id}
               type="button"
-              role="tab"
-              aria-selected={tab === id}
-              className={`mcp-tab-btn${tab === id ? " mcp-tab-btn-active" : ""}`}
-              onClick={() => setTab(id)}
+              className="btn btn-ghost btn-icon"
+              onClick={onClose}
+              title={t("common.close")}
+              aria-label={t("common.close")}
             >
-              {t(key)}
+              <IconX size={18} />
             </button>
-          ))}
-        </div>
+          </div>
 
-        {tab === "installed" ? (
-          <>
-            {formError && <p className="error">{formError}</p>}
-            {runtimeLog && <p className="notice">{runtimeLog}</p>}
+          <div className="mcp-tabs" role="tablist">
+            {TABS.map(({ id, key, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                className={`mcp-tab-btn${tab === id ? " mcp-tab-btn-active" : ""}`}
+                onClick={() => switchTab(id)}
+              >
+                <Icon size={16} />
+                <span>{t(key)}</span>
+                {!!counts[id] && <span className="conn-tab-count">{counts[id]}</span>}
+              </button>
+            ))}
+          </div>
 
-            {servers.length > 6 && (
+          <div className="conn-toolbar">
+            <p className="conn-lead">{t(`mcp.lead.${tab}` as MessageKey)}</p>
+            <label className="conn-search">
+              <IconSearch size={15} />
               <input
-                className="mcp-search"
-                placeholder={t("mcp.searchPlaceholder")}
+                type="search"
                 value={search}
                 onChange={(e) => setSearch(e.currentTarget.value)}
+                // Escape empties the box first; a second press closes the panel.
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && search) {
+                    e.stopPropagation();
+                    setSearch("");
+                  }
+                }}
+                placeholder={t(`mcp.search.${tab}` as MessageKey)}
+                aria-label={t(`mcp.search.${tab}` as MessageKey)}
               />
-            )}
+            </label>
+          </div>
+        </header>
 
-            <ul className="provider-list mcp-card-list">
-              {pinned.map(renderServerCard)}
-              {rest.map(renderServerCard)}
-              {!hasFilesystem && !query && (
-                <li className="mcp-server-card mcp-server-card-empty">
-                  <div className="provider-row-main">
-                    <strong>{t("mcp.filesystem.name")}</strong>
-                    <span className="provider-model">{t("mcp.filesystem.desc")}</span>
-                  </div>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={handleAddFilesystem} disabled={busy}>
-                    {busy ? t("mcp.adding") : t("mcp.addEllipsis")}
+        <div className="conn-body" role="tabpanel">
+          {tab === "installed" ? (
+            <>
+              {formError && <p className="error">{formError}</p>}
+              {runtimeLog && <p className="notice">{runtimeLog}</p>}
+
+              {servers.length === 0 && (
+                <div className="conn-empty">
+                  <p>{t("mcp.empty")}</p>
+                  <button type="button" className="btn btn-primary" onClick={() => switchTab("discover")}>
+                    <IconCompass size={15} /> {t("mcp.empty.action")}
                   </button>
-                </li>
+                </div>
               )}
-              {pinned.length + rest.length === 0 && hasFilesystem && (
-                <li className="empty-state">{query ? t("mcp.noServersMatch") : t("mcp.noOtherServers")}</li>
+
+              <ul className="conn-grid">
+                {pinned.map(renderServerCard)}
+                {rest.map(renderServerCard)}
+                {!hasFilesystem && !search && (
+                  <li className="conn-card conn-card-suggested">
+                    <div className="conn-card-head">
+                      <span className="conn-card-icon" aria-hidden="true">{mcpServerIcon("Filesystem")}</span>
+                      <div className="conn-card-title">
+                        <strong>{t("mcp.filesystem.name")}</strong>
+                      </div>
+                    </div>
+                    <p className="conn-card-desc">{t("mcp.filesystem.desc")}</p>
+                    <div className="conn-card-actions">
+                      <span />
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={handleAddFilesystem} disabled={busy}>
+                        {busy ? t("mcp.adding") : t("mcp.addEllipsis")}
+                      </button>
+                    </div>
+                  </li>
+                )}
+              </ul>
+              {search && pinned.length + rest.length === 0 && (
+                <div className="conn-empty">
+                  <p>{t("mcp.noServersMatch")}</p>
+                </div>
               )}
-            </ul>
-          </>
-        ) : tab === "discover" ? (
-          <McpMarketplace servers={servers} onInstall={onInstall} />
-        ) : (
-          <PluginsBody {...accounts} />
-        )}
+            </>
+          ) : tab === "discover" ? (
+            <McpMarketplace servers={servers} onInstall={onInstall} query={search} />
+          ) : (
+            <PluginsBody {...accounts} query={search} />
+          )}
+        </div>
       </div>
     </div>
   );
