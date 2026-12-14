@@ -2,9 +2,4 @@
 # Every entry needs a reason and a condition for removing it.
 
 [advisories]
-ignore = [
-    # rmcp: DNS rebinding in the Streamable HTTP *server* transport. StudyLLM only uses rmcp as a
-    # client (child-process + streamable-http-client transports in mcp/host.rs), so the vulnerable
-    # code is never built or run. Fix is a 0.9 -> 3.x major upgrade; remove this once that lands.
-    "RUSTSEC-2026-0189",
-]
+ignore = []

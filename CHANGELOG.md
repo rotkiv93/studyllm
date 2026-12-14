@@ -5,6 +5,11 @@ A pull request that changes the app adds a `## X.Y.Z` section here and bumps the
 (`sh .github/version.sh set X.Y.Z`); merging it tags and publishes the release. Versions before 0.11.0
 are described on the [Releases page](https://github.com/rotkiv93/studyllm/releases).
 
+## 0.13.2
+
+- Security update to the library that connects the app to tool servers: a malicious remote server can no
+  longer make the app run out of memory.
+
 ## 0.13.1
 
 - Security updates to the libraries the app is built with.

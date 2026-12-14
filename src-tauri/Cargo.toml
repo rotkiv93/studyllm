@@ -1,6 +1,6 @@
 [package]
 name = "studyllm"
-version = "0.13.1"
+version = "0.13.2"
 description = "A Tauri App"
 authors = ["Victor Lamas"]
 edition = "2021"
@@ -26,9 +26,9 @@ tauri-plugin-sql = { version = "2", features = ["sqlite"] }
 tauri-plugin-dialog = "2"
 keyring = "4"
 uuid = { version = "1", features = ["v4"] }
-rmcp = { version = "0.9", features = ["client", "transport-child-process", "transport-streamable-http-client", "transport-streamable-http-client-reqwest"] }
+rmcp = { version = "3.9", features = ["client", "transport-child-process", "transport-streamable-http-client", "transport-streamable-http-client-reqwest", "reqwest"] }
 tokio = { version = "1", features = ["process", "rt-multi-thread", "macros", "time"] }
-reqwest = { version = "0.12", features = ["stream", "json"] }
+reqwest = { version = "0.13", features = ["stream", "json", "form", "query"] }
 futures-util = "0.3"
 zip = "9"
 flate2 = "1"

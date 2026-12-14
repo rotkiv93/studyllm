@@ -2,7 +2,9 @@ use std::collections::HashMap;
 use std::process::Stdio;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use rmcp::model::{CallToolRequestParam, Content, RawContent, ResourceContents, Tool};
+use rmcp::model::{
+    CallToolRequestParams, ClientConfig, ContentBlock, ProtocolVersion, ResourceContents, Tool,
+};
 use rmcp::service::{RunningService, ServiceExt};
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
 use rmcp::transport::{ConfigureCommandExt, StreamableHttpClientTransport, TokioChildProcess};
@@ -19,6 +21,13 @@ use tokio::process::Command;
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 use tokio::time::sleep;
+
+/// What the app tells a server about itself. rmcp's default asks for its newest protocol version,
+/// which has no `initialize` handshake, so servers that check (Microsoft Learn does) refuse to
+/// connect. Ask for the newest version the handshake does cover; older servers negotiate down.
+fn client_info() -> ClientConfig {
+    ClientConfig::default().with_protocol_version(ProtocolVersion::LATEST_WITH_INITIALIZE)
+}
 
 /// Environment variables an MCP child process gets even when the server's own
 /// `required_env` doesn't mention them — just enough for `npx`/Node to function
@@ -38,7 +47,7 @@ const INHERITED_ENV_KEYS: &[&str] = &[
 
 pub enum RunningServer {
     Remote {
-        service: RunningService<RoleClient, ()>,
+        service: RunningService<RoleClient, ClientConfig>,
         tools: Vec<Tool>,
     },
     /// In-process tool provider (currently just Gmail/Drive REST wrappers) — no live connection
@@ -194,16 +203,17 @@ fn spawn_stderr_forwarder(app: AppHandle, id: String, stderr: tokio::process::Ch
     });
 }
 
-fn content_to_text(content: &Content) -> String {
-    match &content.raw {
-        RawContent::Text(t) => t.text.clone(),
-        RawContent::Image(_) => "[image content]".to_string(),
-        RawContent::Audio(_) => "[audio content]".to_string(),
-        RawContent::Resource(r) => match &r.resource {
+fn content_to_text(content: &ContentBlock) -> String {
+    match content {
+        ContentBlock::Text(t) => t.text.clone(),
+        ContentBlock::Image(_) => "[image content]".to_string(),
+        ContentBlock::Audio(_) => "[audio content]".to_string(),
+        ContentBlock::Resource(r) => match &r.resource {
             ResourceContents::TextResourceContents { text, .. } => text.clone(),
             _ => String::new(),
         },
-        RawContent::ResourceLink(link) => format!("[resource link: {}]", link.name),
+        ContentBlock::ResourceLink(link) => format!("[resource link: {}]", link.name),
+        _ => String::new(),
     }
 }
 
@@ -249,7 +259,10 @@ impl McpHost {
         if let Some(stderr) = stderr {
             spawn_stderr_forwarder(app.clone(), id.clone(), stderr);
         }
-        let service = ().serve(transport).await.map_err(|e| e.to_string())?;
+        let service = client_info()
+            .serve(transport)
+            .await
+            .map_err(|e| e.to_string())?;
         self.finish_start(id, service).await
     }
 
@@ -307,14 +320,17 @@ impl McpHost {
         };
 
         let transport = StreamableHttpClientTransport::with_client(client, config);
-        let service = ().serve(transport).await.map_err(|e| e.to_string())?;
+        let service = client_info()
+            .serve(transport)
+            .await
+            .map_err(|e| e.to_string())?;
         self.finish_start(id, service).await
     }
 
     async fn finish_start(
         &self,
         id: String,
-        service: RunningService<RoleClient, ()>,
+        service: RunningService<RoleClient, ClientConfig>,
     ) -> Result<Vec<McpToolInfo>, String> {
         let tools_result = service
             .list_tools(Default::default())
@@ -438,12 +454,9 @@ impl McpHost {
                 // require an explicit `{}`. Models frequently call such tools with no input at
                 // all, which arrives here as `Value::Null`, so always forward an object, never
                 // `None`.
-                let args_obj = Some(arguments.as_object().cloned().unwrap_or_default());
+                let args_obj = arguments.as_object().cloned().unwrap_or_default();
                 let result = service
-                    .call_tool(CallToolRequestParam {
-                        name: tool_name.into(),
-                        arguments: args_obj,
-                    })
+                    .call_tool(CallToolRequestParams::new(tool_name).with_arguments(args_obj))
                     .await
                     .map_err(|e| e.to_string())?;
 
@@ -460,5 +473,15 @@ impl McpHost {
                 })
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asks_for_a_protocol_version_the_initialize_handshake_covers() {
+        assert!(client_info().protocol_version.has_initialize());
     }
 }
