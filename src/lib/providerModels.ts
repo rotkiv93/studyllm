@@ -1,4 +1,4 @@
-import { PROVIDER_MANIFEST, type ProviderType } from "./providers";
+import { LOCAL_ROUTER_PLACEHOLDER_KEY, PROVIDER_MANIFEST, type ProviderType } from "./providers";
 import { fetchModelCatalog, lookupToolSupport } from "./modelCatalog";
 
 /**
@@ -16,10 +16,6 @@ interface ModelsSource {
   url: string;
   /** True for a router on the student's machine whose `/models` lives under their own base URL. */
   usesBaseURL?: boolean;
-  /** Path under the base URL (default `models`). Ollama's native listing is `api/tags`, outside `/v1`. */
-  path?: string;
-  /** Prefix on the base URL to drop before appending `path` (Ollama: `/v1`). */
-  stripSuffix?: RegExp;
   /** False for registries that are public (no key needed to list models). */
   requiresApiKey: boolean;
   /** Extracts models from the parsed JSON body — shapes differ per provider. */
@@ -143,8 +139,6 @@ const MODELS_SOURCE: Partial<Record<ProviderType, ModelsSource>> = {
   ollama: {
     url: "http://localhost:11434/api/tags",
     usesBaseURL: true,
-    path: "api/tags",
-    stripSuffix: /\/v1\/?$/,
     requiresApiKey: false,
     parse: ollamaTags,
     // Embedding-only models can't chat.
@@ -165,14 +159,18 @@ export function clearOllamaCapsCache(): void {
  * Asks a running Ollama what a model can do (`/api/show` → `capabilities`, e.g. ["completion",
  * "tools"]). Local and exact, so it beats the catalog; undefined when the answer isn't there.
  */
-async function ollamaSupportsTools(root: string, model: string): Promise<boolean | undefined> {
+async function ollamaSupportsTools(
+  root: string,
+  model: string,
+  headers: Record<string, string>,
+): Promise<boolean | undefined> {
   const cacheKey = `${root}|${model}`;
   const cached = OLLAMA_CAPS_CACHE.get(cacheKey);
   if (cached !== undefined) return cached;
   try {
     const res = await fetch(joinUrl(root, "api/show"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({ model }),
     });
     if (!res.ok) return undefined;
@@ -201,6 +199,89 @@ export function joinUrl(base: string, path: string): string {
   return `${base.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
 }
 
+/**
+ * Tidies a server address the student typed or pasted into the OpenAI-compatible base URL the chat
+ * needs: adds `http://` when there is no scheme and `/v1` when there is no path, and drops a pasted
+ * `/chat/completions`.
+ */
+export function normalizeBaseURL(input: string): string {
+  let url = input.trim();
+  if (!url) return "";
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) url = `http://${url}`;
+  url = url.replace(/\/+$/, "").replace(/\/chat\/completions$/i, "");
+  return /^[a-z]+:\/\/[^/]+$/i.test(url) ? `${url}/v1` : url;
+}
+
+/**
+ * Model list of an Ollama server. Ollama itself (local or remote) answers `/api/tags`; an
+ * OpenAI-compatible proxy in front of it (LiteLLM) has no such route, so fall back to `/models`.
+ */
+async function fetchOllamaModels(
+  source: ModelsSource,
+  baseURL: string,
+  headers: Record<string, string>,
+): Promise<ModelInfo[] | null> {
+  const v1 = normalizeBaseURL(baseURL) || PROVIDER_MANIFEST.ollama.baseURL;
+  const root = v1.replace(/\/v1$/, "");
+  const usable = (models: ModelInfo[]) =>
+    models.filter((m) => source.filter!(m.id)).sort((a, b) => a.id.localeCompare(b.id));
+
+  const tags = await fetch(joinUrl(root, "api/tags"), { headers });
+  if (tags.ok) {
+    const body = (await tags.json().catch(() => null)) as { models?: unknown } | null;
+    if (Array.isArray(body?.models)) {
+      return Promise.all(
+        usable(ollamaTags(body)).map(async (m, i) => ({
+          ...m,
+          supportsTools: i < OLLAMA_SHOW_LIMIT ? await ollamaSupportsTools(root, m.id, headers) : undefined,
+        })),
+      );
+    }
+  }
+
+  const res = await fetch(joinUrl(v1, "models"), { headers });
+  if (!res.ok) return null;
+  return usable(openAiStyle(await res.json()));
+}
+
+/** Long enough for a server that has to load the model into memory first. */
+const TEST_TIMEOUT_MS = 90_000;
+
+/**
+ * Sends one tiny chat request, the same call the chat makes, and reports what came back. Listing
+ * models can work while chatting doesn't (a key not allowed to use that model), so this asks for real.
+ */
+export async function testChatConnection(
+  baseURL: string,
+  apiKey: string,
+  model: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const key = apiKey.trim();
+  if (key && key !== LOCAL_ROUTER_PLACEHOLDER_KEY) headers.Authorization = `Bearer ${key}`;
+  try {
+    const res = await fetch(joinUrl(normalizeBaseURL(baseURL), "chat/completions"), {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ model, messages: [{ role: "user", content: "Hi" }], max_tokens: 5 }),
+      signal: AbortSignal.timeout(TEST_TIMEOUT_MS),
+    });
+    if (res.ok) return { ok: true };
+    // OpenAI-style `{error:{message}}`, Ollama's `{error:"..."}`, or plain text.
+    const text = await res.text();
+    let detail = text;
+    try {
+      const body = JSON.parse(text) as { error?: string | { message?: string } };
+      detail = (typeof body.error === "string" ? body.error : body.error?.message) ?? text;
+    } catch {
+      /* not JSON */
+    }
+    return { ok: false, error: `${res.status} ${detail}`.trim().slice(0, 300) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 export function providerSupportsLiveModels(type: ProviderType): boolean {
   return type in MODELS_SOURCE;
 }
@@ -220,7 +301,7 @@ export function providerModelsNeedApiKey(type: ProviderType): boolean {
 export async function fetchProviderModels(
   type: ProviderType,
   apiKey: string,
-  /** Saved/edited base URL — only consulted for a local router (OmniRoute), whose port can differ. */
+  /** Saved/edited base URL — only consulted for OmniRoute and Ollama, whose address can differ. */
   baseURL?: string,
 ): Promise<ModelInfo[] | null> {
   const source = MODELS_SOURCE[type];
@@ -229,10 +310,12 @@ export async function fetchProviderModels(
 
   try {
     const headers: Record<string, string> = {};
-    // A keyless local provider (Ollama) never gets one, even if the placeholder key is passed in.
-    if (apiKey.trim() && !PROVIDER_MANIFEST[type].keyless) headers.Authorization = `Bearer ${apiKey.trim()}`;
-    const root = baseURL?.trim() ? (source.stripSuffix ? baseURL.trim().replace(source.stripSuffix, "") : baseURL.trim()) : "";
-    const url = source.usesBaseURL && root ? joinUrl(root, source.path ?? "models") : source.url;
+    // The placeholder stands for "no key" (a local server), so it is never sent.
+    const key = apiKey.trim();
+    if (key && key !== LOCAL_ROUTER_PLACEHOLDER_KEY) headers.Authorization = `Bearer ${key}`;
+    if (type === "ollama") return await fetchOllamaModels(source, baseURL ?? "", headers);
+    const root = baseURL?.trim() ?? "";
+    const url = source.usesBaseURL && root ? joinUrl(root, "models") : source.url;
     const res = await fetch(url, { headers });
     if (!res.ok) return null;
     const body: unknown = await res.json();
@@ -244,17 +327,6 @@ export async function fetchProviderModels(
       return true;
     });
     const filtered = source.filter ? parsed.filter((m) => source.filter!(m.id)) : parsed;
-
-    if (type === "ollama") {
-      const ollamaRoot = root || "http://localhost:11434";
-      const withTools = await Promise.all(
-        filtered.map(async (m, i) => ({
-          ...m,
-          supportsTools: i < OLLAMA_SHOW_LIMIT ? await ollamaSupportsTools(ollamaRoot, m.id) : undefined,
-        })),
-      );
-      return withTools.sort((a, b) => a.id.localeCompare(b.id));
-    }
 
     // Fill in any still-unknown capability from the external catalog.
     const catalog = await fetchModelCatalog();

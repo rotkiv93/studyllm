@@ -10,9 +10,11 @@ vi.mock("./modelCatalog", () => ({
 import {
   clearOllamaCapsCache,
   fetchProviderModels,
+  normalizeBaseURL,
   pickBestModel,
   providerModelsNeedApiKey,
   providerSupportsLiveModels,
+  testChatConnection,
 } from "./providerModels";
 import { PROVIDER_MANIFEST } from "./providers";
 
@@ -104,6 +106,49 @@ describe("fetchProviderModels", () => {
       { id: "gemma:2b", supportsTools: false },
       { id: "llama3.2:latest", supportsTools: true },
     ]);
+  });
+
+  it("lists a proxied Ollama (LiteLLM) from /v1/models with the key when there is no /api/tags", async () => {
+    const fetchSpy = vi.fn().mockImplementation(async (url: string) =>
+      url.endsWith("/api/tags")
+        ? { ok: false, json: async () => ({}) }
+        : { ok: true, json: async () => ({ data: [{ id: "qwen2.5:0.5b" }, { id: "nomic-embed-text" }] }) },
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    const result = await fetchProviderModels("ollama", "sk-test", "https://proxy.example.org");
+    expect(fetchSpy).toHaveBeenLastCalledWith("https://proxy.example.org/v1/models", {
+      headers: { Authorization: "Bearer sk-test" },
+    });
+    expect(result).toEqual([{ id: "qwen2.5:0.5b" }]);
+  });
+
+  it("never sends the no-key placeholder to Ollama", async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ models: [] }) });
+    vi.stubGlobal("fetch", fetchSpy);
+    await fetchProviderModels("ollama", "local");
+    expect(fetchSpy).toHaveBeenCalledWith("http://localhost:11434/api/tags", { headers: {} });
+  });
+
+  it("tests the connection with a real chat request and passes the server's error on", async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      text: async () => JSON.stringify({ error: { message: "key not allowed" } }),
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    expect(await testChatConnection("https://proxy.example.org", "sk-test", "m")).toEqual({
+      ok: false,
+      error: "401 key not allowed",
+    });
+    expect(fetchSpy.mock.calls[0][0]).toBe("https://proxy.example.org/v1/chat/completions");
+  });
+
+  it("tidies a typed server address", () => {
+    expect(normalizeBaseURL("192.168.1.5:11434")).toBe("http://192.168.1.5:11434/v1");
+    expect(normalizeBaseURL("https://proxy.example.org/")).toBe("https://proxy.example.org/v1");
+    expect(normalizeBaseURL("https://proxy.example.org/v1/chat/completions")).toBe("https://proxy.example.org/v1");
+    expect(normalizeBaseURL("https://host.example/ollama/v1")).toBe("https://host.example/ollama/v1");
+    expect(normalizeBaseURL("  ")).toBe("");
   });
 
   it("returns null when Ollama isn't running", async () => {

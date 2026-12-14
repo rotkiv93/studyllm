@@ -53,6 +53,8 @@ export type RouterEvent =
       toolsUnsupported: boolean;
       /** OmniRoute refused or failed: its own message, so the UI can say what to fix (usually "no keys"). */
       routerFailure?: string;
+      /** A provider failed for a reason other than quota or key: who, which model and what it said. */
+      failure?: string;
     };
 
 export type StreamEvent =
@@ -162,6 +164,8 @@ export class ProviderRouter {
   private authDisabled = new Set<string>();
   /** `${providerId}:${model}` pairs a model rejected tool calls for, this session. */
   private toolIncompatible = new Set<string>();
+  /** Why each provider now cooling down failed, when it wasn't a rate limit. */
+  private failures = new Map<string, string>();
 
   constructor(private providers: ConfiguredProvider[]) {}
 
@@ -194,6 +198,16 @@ export class ProviderRouter {
   reenable(providerId: string) {
     this.authDisabled.delete(providerId);
     this.coolingDownUntil.delete(providerId);
+    this.failures.delete(providerId);
+  }
+
+  /** The reason behind a cooldown that is still running, if it wasn't a rate limit. */
+  private coolingFailure(): string | undefined {
+    const now = Date.now();
+    return this.providers
+      .filter((p) => (this.coolingDownUntil.get(p.id) ?? 0) > now)
+      .map((p) => this.failures.get(p.id))
+      .find((f) => f !== undefined);
   }
 
   private shortestCooldownRemainingSeconds(): number {
@@ -241,10 +255,15 @@ export class ProviderRouter {
     let attempted = 0;
     let toolsUnsupportedSeen = false;
     let routerFailure: string | undefined;
+    let failure: string | undefined;
+    // Providers that refused this very request: not retried this turn, but not cooled down either,
+    // so the next message (with a changed setting or model) goes straight to them again.
+    const rejected = new Set<string>();
+    const available = () => this.candidates(toolsAttached).filter((p) => !rejected.has(p.id));
     const maxAttempts = Math.max(1, this.providers.length);
 
     while (attempted < maxAttempts) {
-      const pool = this.candidates(toolsAttached);
+      const pool = available();
       const pinned = options?.providerId ? pool.find((p) => p.id === options.providerId) : undefined;
       const first = pinned ?? pool[0];
       const candidate = first && pinned && options?.model ? { ...first, model: options.model } : first;
@@ -252,7 +271,13 @@ export class ProviderRouter {
         const retryInSeconds = this.shortestCooldownRemainingSeconds();
         yield {
           type: "router",
-          event: { kind: "exhausted", retryInSeconds, toolsUnsupported: toolsUnsupportedSeen, routerFailure },
+          event: {
+            kind: "exhausted",
+            retryInSeconds,
+            toolsUnsupported: toolsUnsupportedSeen,
+            routerFailure,
+            failure: failure ?? this.coolingFailure(),
+          },
         };
         return;
       }
@@ -330,6 +355,7 @@ export class ProviderRouter {
             }
           }
 
+          this.failures.delete(candidate.id);
           yield {
             type: "done",
             providerId: candidate.id,
@@ -370,14 +396,23 @@ export class ProviderRouter {
           reason = ROUTER_REASONS.invalidKey;
         } else if (statusCode === 429) {
           this.coolingDownUntil.set(candidate.id, Date.now() + this.retryAfterMs(effectiveError));
+          this.failures.delete(candidate.id);
           reason = ROUTER_REASONS.rateLimited;
         } else {
-          // Network/5xx/unknown: short cooldown, still eligible for retry later this session.
-          this.coolingDownUntil.set(candidate.id, Date.now() + DEFAULT_COOLDOWN_MS);
+          const message = effectiveError instanceof Error ? effectiveError.message : JSON.stringify(effectiveError);
+          failure = `${candidate.label} (${candidate.model}): ${message}`;
+          if (statusCode === 400 || statusCode === 404 || statusCode === 422) {
+            // The server is fine; it won't take this request (a setting or a model it doesn't accept).
+            rejected.add(candidate.id);
+          } else {
+            // Network/5xx/unknown: short cooldown, still eligible for retry later this session.
+            this.coolingDownUntil.set(candidate.id, Date.now() + DEFAULT_COOLDOWN_MS);
+            this.failures.set(candidate.id, failure);
+          }
           reason = ROUTER_REASONS.requestFailed;
         }
 
-        const next = this.candidates(toolsAttached)[0];
+        const next = available()[0];
         if (next) {
           yield {
             type: "router",
@@ -395,7 +430,12 @@ export class ProviderRouter {
     const retryInSeconds = this.shortestCooldownRemainingSeconds();
     yield {
       type: "router",
-      event: { kind: "exhausted", retryInSeconds, toolsUnsupported: toolsUnsupportedSeen },
+      event: {
+        kind: "exhausted",
+        retryInSeconds,
+        toolsUnsupported: toolsUnsupportedSeen,
+        failure: failure ?? this.coolingFailure(),
+      },
     };
   }
 }

@@ -1518,12 +1518,15 @@ export default function App() {
             setError(
               ev.routerFailure
                 ? t("error.omniFailed", { message: ev.routerFailure })
+                : ev.failure
+                  ? t("error.providerFailed", { message: ev.failure })
                 : ev.toolsUnsupported
                   ? t("error.toolsUnsupported")
                   : ev.retryInSeconds > 0
                   ? t("error.allProvidersRateLimited", { seconds: ev.retryInSeconds })
                   : t("error.allProvidersFailed"),
             );
+            if (ev.failure) appendCrashLog(`provider failed: ${ev.failure}`).catch(() => {});
           }
         } else if (event.type === "done") {
           finalProviderId = event.providerId;
@@ -1533,8 +1536,15 @@ export default function App() {
         }
       }
 
-      if (!assistantText && !finalProviderId && toolCallsForTurn.length === 0) {
+      if (!assistantText.trim() && toolCallsForTurn.length === 0) {
+        // Nothing to keep. A reply with no text (a "thinking" model can spend a short max length on
+        // its reasoning) is explained rather than saved as a blank bubble.
         setMessages([...baseMessages, userDisplay]);
+        if (finalProviderId && !abortController.signal.aborted) {
+          setError(t(chatSettings.maxTokens != null ? "error.emptyAnswerShort" : "error.emptyAnswer"));
+          await recordProviderUsage(finalProviderId, localDateKey(), finalTokens);
+          await refreshQuota();
+        }
       } else {
         const assistantMessageId = newId();
         await insertMessage({

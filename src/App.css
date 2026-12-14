@@ -7571,3 +7571,10 @@ li.plugin-row {
     --layout-max-width: var(--chat-column-xl);
   }
 }
+
+.connection-test {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

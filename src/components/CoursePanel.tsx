@@ -40,6 +40,7 @@ import {
 } from "../lib/course/modules";
 import { buildProgressReport } from "../lib/course/report";
 import { countAssistantMessages, countToolCalls, type ProviderRow, type RagDocumentRow } from "../lib/db";
+import { getCredential } from "../lib/credentials";
 import { fetchProviderModels } from "../lib/providerModels";
 import { PROVIDER_MANIFEST } from "../lib/providers";
 import type { ResearchMode } from "../lib/researchModes";
@@ -186,7 +187,11 @@ export function CoursePanel(props: CoursePanelProps) {
         ? fetchProviderModels("omniroute", "", router.base_url_override ?? PROVIDER_MANIFEST.omniroute.baseURL)
         : Promise.resolve(null),
       ollama
-        ? fetchProviderModels("ollama", "", ollama.base_url_override ?? PROVIDER_MANIFEST.ollama.baseURL)
+        ? getCredential(ollama.secret_ref)
+            .catch(() => null)
+            .then((key) =>
+              fetchProviderModels("ollama", key ?? "", ollama.base_url_override ?? PROVIDER_MANIFEST.ollama.baseURL),
+            )
         : Promise.resolve(null),
     ]);
     return {

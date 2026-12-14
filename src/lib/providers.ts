@@ -58,8 +58,11 @@ export interface ProviderManifestEntry {
    * Its URL is editable, its key is optional, and it's left out of the first-run wizard.
    */
   local?: boolean;
-  /** Needs no API key at all (Ollama): the add form shows no key field and stores the placeholder. */
-  keyless?: boolean;
+  /**
+   * Works without an API key but accepts one (Ollama: none on this computer, one behind a proxy).
+   * The forms show the server address and an optional key; without a key the placeholder is stored.
+   */
+  keyOptional?: boolean;
 }
 
 /**
@@ -187,17 +190,18 @@ export const PROVIDER_MANIFEST: Record<ProviderType, ProviderManifestEntry> = {
   },
   ollama: {
     type: "ollama",
-    label: "Ollama (local models)",
-    // Ollama's OpenAI-compatible surface; the model list comes from its own `/api/tags`.
+    label: "Ollama (local or remote)",
+    // Ollama's OpenAI-compatible surface; the model list comes from its own `/api/tags`, or from
+    // `/models` when the address is an OpenAI-compatible proxy in front of it (LiteLLM).
     baseURL: "http://localhost:11434/v1",
     docsUrl: "https://ollama.com/library",
     apiKeyUrl: "https://ollama.com/download",
     defaultModel: "llama3.2",
     suggestedModels: ["llama3.2", "qwen2.5", "llama3.1"],
     recommended: false,
-    freeTierNote: "runs on your computer · no key, no limits, works offline",
+    freeTierNote: "your computer or your own server · key only if the server asks",
     local: true,
-    keyless: true,
+    keyOptional: true,
   },
 };
 

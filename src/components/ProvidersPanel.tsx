@@ -10,13 +10,16 @@ import {
 import {
   clearOllamaCapsCache,
   fetchProviderModels,
+  normalizeBaseURL,
   pickBestModel,
   providerModelsNeedApiKey,
   providerSupportsLiveModels,
+  testChatConnection,
   type ModelInfo,
 } from "../lib/providerModels";
 import { fetchModelCatalog, lookupToolSupport, type ModelCatalog } from "../lib/modelCatalog";
 import type { ProviderRow } from "../lib/db";
+import { getCredential } from "../lib/credentials";
 import { OmniRouteView, ProviderModeSwitch, type ProviderMode } from "./OmniRouteView";
 import { QuotaMeter, type QuotaSnapshot } from "./QuotaMeter";
 import { useT } from "../lib/i18n";
@@ -27,7 +30,7 @@ export interface ProviderDraft {
   label: string;
   model: string;
   apiKey: string;
-  /** Only set for a local router (OmniRoute) whose address the student can change. */
+  /** Only set for OmniRoute and Ollama, whose address the student can change. */
   baseURL?: string;
 }
 
@@ -242,11 +245,44 @@ function ModelField({
   );
 }
 
+/** "Test connection": asks the server for a tiny answer with exactly these settings. */
+function ConnectionTest({ baseURL, apiKey, model }: { baseURL: string; apiKey: string; model: string }) {
+  const t = useT();
+  // Remembers which settings a result belongs to, so editing any of them hides it.
+  const settings = JSON.stringify([baseURL, apiKey, model]);
+  const [result, setResult] = useState<{ settings: string; busy: boolean; error?: string } | null>(null);
+  const current = result?.settings === settings ? result : null;
+
+  async function run() {
+    setResult({ settings, busy: true });
+    const res = await testChatConnection(baseURL, apiKey, model);
+    setResult({ settings, busy: false, ...(res.ok ? {} : { error: res.error }) });
+  }
+
+  return (
+    <div className="connection-test">
+      <button type="button" className="btn btn-secondary btn-sm" disabled={current?.busy || !model.trim()} onClick={() => void run()}>
+        {t("providers.testConnection")}
+      </button>
+      <span className={current?.error ? "error" : "settings-hint"} role="status">
+        {current?.busy && t("providers.testing")}
+        {current && !current.busy && !current.error && t("providers.testOk", { model })}
+        {current?.error && t("providers.testFailed", { model, error: current.error })}
+      </span>
+    </div>
+  );
+}
+
+/** A key sent over plain http to another machine can be read on the way. */
+function sendsKeyUnencrypted(baseURL: string, apiKey: string): boolean {
+  return !!apiKey.trim() && /^http:\/\/(?!localhost[:/]|127\.0\.0\.1[:/])/i.test(normalizeBaseURL(baseURL));
+}
+
 /**
- * Whether a keyless local provider (Ollama) is running and which models it has installed — or, if it
- * isn't, a friendly hint with the link to install it. Re-checked when the type is picked or on demand.
+ * Whether the Ollama server at this address answers and which models it has — or, if it doesn't, a
+ * friendly hint with the link to install it. Re-checked as the address or key changes, or on demand.
  */
-function LocalStatus({ type }: { type: ProviderType }) {
+function ServerStatus({ type, baseURL, apiKey }: { type: ProviderType; baseURL: string; apiKey: string }) {
   const t = useT();
   const [state, setState] = useState<{ status: "checking" } | { status: "up"; count: number } | { status: "down" }>({
     status: "checking",
@@ -257,14 +293,18 @@ function LocalStatus({ type }: { type: ProviderType }) {
 
   useEffect(() => {
     let active = true;
-    void fetchProviderModels(type, "", PROVIDER_MANIFEST[type].baseURL).then((models) => {
-      if (!active) return;
-      setState(models === null ? { status: "down" } : { status: "up", count: models.length });
-    });
+    // Debounced so a typed address or key isn't probed on every keystroke.
+    const timer = setTimeout(() => {
+      void fetchProviderModels(type, apiKey, baseURL).then((models) => {
+        if (!active) return;
+        setState(models === null ? { status: "down" } : { status: "up", count: models.length });
+      });
+    }, 500);
     return () => {
       active = false;
+      clearTimeout(timer);
     };
-  }, [type, nonce]);
+  }, [type, baseURL, apiKey, nonce]);
 
   return (
     <p className="settings-hint" role="status">
@@ -292,6 +332,7 @@ function LocalStatus({ type }: { type: ProviderType }) {
         {t("ollama.recheck")}
       </button>
       {state.status === "down" && rechecked && <> {t("ollama.originsHint")}</>}
+      {sendsKeyUnencrypted(baseURL, apiKey) && <> {t("ollama.plainHttp")}</>}
     </p>
   );
 }
@@ -310,12 +351,25 @@ function EditProviderRow({
   const [model, setModel] = useState(provider.model);
   const [apiKey, setApiKey] = useState("");
   const isLocal = !!PROVIDER_MANIFEST[provider.type]?.local;
-  const keyless = !!PROVIDER_MANIFEST[provider.type]?.keyless;
+  const keyOptional = !!PROVIDER_MANIFEST[provider.type]?.keyOptional;
   const [baseURL, setBaseURL] = useState(
     provider.base_url_override ?? PROVIDER_MANIFEST[provider.type].baseURL,
   );
   const [busy, setBusy] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  // Listing a protected server's models needs the saved key while the field is still empty.
+  const [savedKey, setSavedKey] = useState("");
+
+  useEffect(() => {
+    if (!keyOptional) return;
+    let active = true;
+    void getCredential(provider.secret_ref).then((key) => {
+      if (active) setSavedKey(key ?? "");
+    });
+    return () => {
+      active = false;
+    };
+  }, [keyOptional, provider.secret_ref]);
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -326,7 +380,7 @@ function EditProviderRow({
         label: label.trim(),
         model: model.trim(),
         apiKey: apiKey.trim(),
-        ...(isLocal ? { baseURL: baseURL.trim() } : {}),
+        ...(isLocal ? { baseURL: keyOptional ? normalizeBaseURL(baseURL) : baseURL.trim() } : {}),
       });
     } catch (err) {
       setEditError(err instanceof Error ? err.message : String(err));
@@ -346,29 +400,28 @@ function EditProviderRow({
         </label>
         {isLocal && (
           <label>
-            {t("providers.routerUrl")}
+            {t(keyOptional ? "providers.serverUrl" : "providers.routerUrl")}
             <input value={baseURL} onChange={(e) => setBaseURL(e.currentTarget.value)} />
           </label>
         )}
         <ModelField
           type={provider.type}
-          apiKey={apiKey}
+          apiKey={apiKey || savedKey}
           baseURL={isLocal ? baseURL : undefined}
           model={model}
           onChange={setModel}
           idPrefix={`edit-${provider.id}`}
         />
-        {!keyless && (
-          <label>
-            {t("providers.apiKey")}
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.currentTarget.value)}
-              placeholder={t("providers.keepCurrentKey")}
-            />
-          </label>
-        )}
+        <label>
+          {t("providers.apiKey")}
+          <input
+            type="password"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.currentTarget.value)}
+            placeholder={t("providers.keepCurrentKey")}
+          />
+        </label>
+        {keyOptional && <ConnectionTest baseURL={baseURL} apiKey={apiKey || savedKey} model={model.trim()} />}
         <div className="provider-edit-actions">
           <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !label.trim() || !model.trim()}>
             {t("common.save")}
@@ -409,7 +462,8 @@ export function ProvidersPanel({
   // Only providers that aren't on the list yet can be added.
   const addable = SELECTABLE_PROVIDER_TYPES.filter((pt) => pt !== "omniroute" && !own.some((p) => p.type === pt));
   const chosen: ProviderType = addable.includes(type) ? type : (addable[0] ?? type);
-  const keyless = !!PROVIDER_MANIFEST[chosen].keyless;
+  const keyOptional = !!PROVIDER_MANIFEST[chosen].keyOptional;
+  const [serverURL, setServerURL] = useState(PROVIDER_MANIFEST.ollama.baseURL);
 
   function describeError(err: unknown): string {
     return err instanceof Error ? err.message : String(err);
@@ -417,23 +471,21 @@ export function ProvidersPanel({
 
   async function handleAdd(e: React.FormEvent, skipVerify = false) {
     e.preventDefault();
-    const key = keyless ? LOCAL_ROUTER_PLACEHOLDER_KEY : apiKey.trim();
+    const key = apiKey.trim() || (keyOptional ? LOCAL_ROUTER_PLACEHOLDER_KEY : "");
     if (!key) return;
+    const baseURL = keyOptional ? normalizeBaseURL(serverURL) || PROVIDER_MANIFEST[chosen].baseURL : undefined;
     setBusy(true);
     setFormError(null);
     let model = PROVIDER_MANIFEST[chosen].defaultModel;
     try {
-      if (keyless) {
-        // No key to verify: use what the student has installed, or the suggested model if Ollama is off.
-        model = pickBestModel(chosen, await fetchProviderModels(chosen, "", PROVIDER_MANIFEST[chosen].baseURL));
-      }
       // Same check as the first-run wizard: ask the provider for its models with this key, and start
       // from the best tool-capable free one. The model can be changed afterwards with "Edit".
-      if (!skipVerify && providerSupportsLiveModels(chosen) && providerModelsNeedApiKey(chosen)) {
-        const models = await fetchProviderModels(chosen, key);
+      const verifiable = keyOptional || providerModelsNeedApiKey(chosen);
+      if (!skipVerify && providerSupportsLiveModels(chosen) && verifiable) {
+        const models = await fetchProviderModels(chosen, key, baseURL);
         if (!models || models.length === 0) {
           setUnverified(true);
-          setFormError(t("onboarding.verifyFailed"));
+          setFormError(t(keyOptional ? "providers.serverVerifyFailed" : "onboarding.verifyFailed"));
           return;
         }
         model = pickBestModel(chosen, models);
@@ -443,7 +495,7 @@ export function ProvidersPanel({
         label: PROVIDER_MANIFEST[chosen].label,
         model,
         apiKey: key,
-        ...(keyless ? { baseURL: PROVIDER_MANIFEST[chosen].baseURL } : {}),
+        ...(baseURL ? { baseURL } : {}),
       });
       setApiKey("");
       setUnverified(false);
@@ -522,6 +574,7 @@ export function ProvidersPanel({
               value={chosen}
               onChange={(e) => {
                 setType(e.currentTarget.value as ProviderType);
+                setApiKey("");
                 setUnverified(false);
                 setFormError(null);
               }}
@@ -533,31 +586,41 @@ export function ProvidersPanel({
                 </option>
               ))}
             </select>
-            {!keyless && (
+            {keyOptional && (
               <input
-                type="password"
-                value={apiKey}
-                autoComplete="off"
-                placeholder={t("providers.pasteKey")}
+                value={serverURL}
+                aria-label={t("providers.serverUrl")}
+                placeholder={PROVIDER_MANIFEST[chosen].baseURL}
                 onChange={(e) => {
-                  setApiKey(e.currentTarget.value);
+                  setServerURL(e.currentTarget.value);
                   setUnverified(false);
                   setFormError(null);
                 }}
               />
             )}
+            <input
+              type="password"
+              value={apiKey}
+              autoComplete="off"
+              placeholder={t(keyOptional ? "providers.optionalKey" : "providers.pasteKey")}
+              onChange={(e) => {
+                setApiKey(e.currentTarget.value);
+                setUnverified(false);
+                setFormError(null);
+              }}
+            />
             {unverified ? (
               <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={(e) => void handleAdd(e, true)}>
                 {t("onboarding.addAnyway")}
               </button>
             ) : (
-              <button type="submit" className="btn btn-primary btn-sm" disabled={busy || (!keyless && !apiKey.trim())}>
+              <button type="submit" className="btn btn-primary btn-sm" disabled={busy || (!keyOptional && !apiKey.trim())}>
                 {busy ? t("onboarding.verifyingShort") : t("providers.addProviderButton")}
               </button>
             )}
           </div>
-          {keyless ? (
-            <LocalStatus key={chosen} type={chosen} />
+          {keyOptional ? (
+            <ServerStatus key={chosen} type={chosen} baseURL={serverURL} apiKey={apiKey} />
           ) : (
             <a href={PROVIDER_MANIFEST[chosen].apiKeyUrl} target="_blank" rel="noreferrer" className="omni-getkey">
               {t("providers.getKeyLink", { provider: PROVIDER_MANIFEST[chosen].label })}

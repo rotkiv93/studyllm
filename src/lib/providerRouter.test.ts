@@ -61,6 +61,48 @@ beforeEach(() => {
 });
 
 describe("ProviderRouter.streamReply", () => {
+  it("reports what a rejected request said, and tries the same provider again on the next message", async () => {
+    streamTextMock
+      .mockImplementationOnce(() => {
+        throw new APICallError({
+          message: "model not allowed",
+          url: "https://example.com",
+          requestBodyValues: {},
+          statusCode: 400,
+        });
+      })
+      .mockReturnValueOnce(textOnlyStream("ok now"));
+    const router = new ProviderRouter([provider({ id: "p1", label: "P1", priority: 0 })]);
+
+    const first = await collect(router.streamReply(history));
+    expect(first).toEqual([
+      {
+        type: "router",
+        event: {
+          kind: "exhausted",
+          retryInSeconds: 0,
+          toolsUnsupported: false,
+          failure: "P1 (test-model): model not allowed",
+        },
+      },
+    ]);
+
+    const second = await collect(router.streamReply(history));
+    expect(second[0]).toEqual({ type: "chunk", text: "ok now" });
+  });
+
+  it("keeps naming a server error while its cooldown runs instead of calling it a rate limit", async () => {
+    streamTextMock.mockImplementationOnce(() => {
+      throw new Error("connection refused");
+    });
+    const router = new ProviderRouter([provider({ id: "p1", label: "P1", priority: 0 })]);
+
+    await collect(router.streamReply(history));
+    const again = await collect(router.streamReply(history));
+
+    expect(again[0]).toMatchObject({ event: { kind: "exhausted", failure: "P1 (test-model): connection refused" } });
+  });
+
   it("streams chunks and yields a done event for a single healthy provider", async () => {
     streamTextMock.mockReturnValueOnce(textOnlyStream("hi there", 5));
     const router = new ProviderRouter([provider({ id: "p1", label: "P1", priority: 0 })]);

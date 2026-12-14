@@ -152,7 +152,7 @@ export const en: Messages = {
   "provider.freeTier.github-models": "low daily quota",
   "provider.freeTier.sambanova": "trial credits only",
   "provider.freeTier.omniroute": "runs on your computer · pools your own free keys",
-  "provider.freeTier.ollama": "runs on your computer · no key, no limits, works offline",
+  "provider.freeTier.ollama": "your computer or your own server · key only if the server asks",
 
   // ── Chat / main panel ──────────────────────────────────────────────
   "chat.newChat": "New chat",
@@ -215,6 +215,9 @@ export const en: Messages = {
   "error.toolsUnsupported":
     "None of your models support the connected tools. Pick a tool-capable model in Providers, or disable the MCP tools.",
   "error.allProvidersFailed": "All your providers failed. Check your keys in Settings.",
+  "error.providerFailed": "The provider couldn't answer. {message}",
+  "error.emptyAnswer": "The model answered with no text. Try again or pick another model.",
+  "error.emptyAnswerShort": "The model answered with no text: it probably used up the maximum length while thinking. Raise “Length” in the Lab, or set it back to Auto.",
   "error.researchToolsSetup": "Couldn't set up research tools.",
   "error.indexDocument": "Couldn't index that document.",
   "error.toolDenied": "Tool call denied by user.",
@@ -430,15 +433,22 @@ export const en: Messages = {
     "Couldn't reach the live model list — showing suggestions. You can still type any model id.",
   "model.unavailableLocal":
     "Couldn't reach the router. Is OmniRoute running and the address correct? You can type \"auto\" or any model id.",
-  "model.unavailableOllama":
-    "Couldn't reach Ollama. Is it open and running? You can still type the name of a model you have installed.",
-  "ollama.checking": "Looking for Ollama on this computer…",
-  "ollama.running": "Ollama is running with {count} installed model(s). No key needed.",
+  "model.unavailableOllama": "Couldn't reach the Ollama server. Check the address, that it is running and the key if it asks for one. You can still type a model name.",
+  "ollama.checking": "Looking for the Ollama server…",
+  "ollama.running": "Server reached: {count} model(s) available.",
   "ollama.runningEmpty": "Ollama is running but has no models yet. In a terminal type «ollama pull llama3.2».",
-  "ollama.notRunning": "Ollama is not running (or not installed). It runs models on your computer, no key needed.",
+  "ollama.notRunning": "No answer from that address. Ollama may not be running (or installed), or the server needs a key.",
   "ollama.originsHint": "Open but still not found? On Windows, Ollama may need to allow this app: set the OLLAMA_ORIGINS variable to tauri://localhost,http://tauri.localhost and restart Ollama.",
   "ollama.install": "Install Ollama",
   "ollama.recheck": "Check again",
+  "providers.serverVerifyFailed": "Couldn't get any models from that server. Check the address and the key, or add it anyway.",
+  "providers.testConnection": "Test connection",
+  "providers.testing": "Asking the server… the first answer can take a while.",
+  "providers.testOk": "It works: {model} answered.",
+  "providers.testFailed": "{model} didn't answer: {error}",
+  "providers.optionalKey": "API key (only if the server asks)",
+  "providers.serverUrl": "Server address",
+  "ollama.plainHttp": "This address uses http, so the key travels unencrypted. Use https if the server offers it.",
   "model.enterKey": "Enter an API key to load this provider's live model list.",
 
   // ── Chat lab ───────────────────────────────────────────────────────

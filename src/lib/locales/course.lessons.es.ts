@@ -322,7 +322,7 @@ export const lessonsEs = {
   "course.m8.b.ollamaSteps.i2.t": "Descarga un modelo pequeño",
   "course.m8.b.ollamaSteps.i2.d": "En una terminal escribe «ollama pull llama3.2». Pesa un par de gigas y cabe en casi cualquier equipo.",
   "course.m8.b.ollamaSteps.i3.t": "Añádelo en la app",
-  "course.m8.b.ollamaSteps.i3.d": "Abre Ajustes → Proveedores, elige «Ollama (modelos locales)» y pulsa Añadir. La app encuentra sola los modelos que tengas instalados.",
+  "course.m8.b.ollamaSteps.i3.d": "Abre Ajustes → Proveedores, elige «Ollama (local or remote)» y pulsa Añadir. La app encuentra sola los modelos que tengas instalados.",
   "course.m8.b.ollamaSteps.i4.t": "Pruébalo desde la app",
   "course.m8.b.ollamaSteps.i4.d": "Elige el modelo de Ollama en el chat, pregunta algo y desconecta el wifi: seguirá respondiendo.",
 

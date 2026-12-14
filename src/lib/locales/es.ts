@@ -153,7 +153,7 @@ export const es = {
   "provider.freeTier.github-models": "cuota diaria baja",
   "provider.freeTier.sambanova": "solo créditos de prueba",
   "provider.freeTier.omniroute": "se ejecuta en tu ordenador · junta tus propias claves gratuitas",
-  "provider.freeTier.ollama": "se ejecuta en tu ordenador · sin clave, sin límites, funciona sin conexión",
+  "provider.freeTier.ollama": "tu ordenador o tu propio servidor · clave solo si el servidor la pide",
 
   // ── Chat / main panel ──────────────────────────────────────────────
   "chat.newChat": "Nuevo chat",
@@ -216,6 +216,9 @@ export const es = {
   "error.toolsUnsupported":
     "Ninguno de tus modelos admite las herramientas conectadas. Elige un modelo compatible con herramientas en Proveedores, o desactiva las herramientas MCP.",
   "error.allProvidersFailed": "Todos tus proveedores fallaron. Revisa tus claves en Ajustes.",
+  "error.providerFailed": "El proveedor no ha podido contestar. {message}",
+  "error.emptyAnswer": "El modelo ha contestado sin texto. Vuelve a intentarlo o elige otro modelo.",
+  "error.emptyAnswerShort": "El modelo ha contestado sin texto: probablemente agotó la longitud máxima pensando. Sube «Longitud» en el Laboratorio o déjala en Auto.",
   "error.researchToolsSetup": "No se pudieron configurar las herramientas de investigación.",
   "error.indexDocument": "No se pudo indexar ese documento.",
   "error.toolDenied": "Llamada a la herramienta denegada por el usuario.",
@@ -431,15 +434,22 @@ export const es = {
     "No se pudo acceder a la lista de modelos — se muestran sugerencias. Puedes escribir cualquier id de modelo.",
   "model.unavailableLocal":
     "No se pudo contactar con el router. ¿Está OmniRoute arrancado y la dirección es correcta? Puedes escribir «auto» o cualquier id de modelo.",
-  "model.unavailableOllama":
-    "No se pudo contactar con Ollama. ¿Está abierto y funcionando? Aun así puedes escribir el nombre de un modelo que tengas instalado.",
-  "ollama.checking": "Buscando Ollama en este ordenador…",
-  "ollama.running": "Ollama está funcionando con {count} modelo(s) instalado(s). No necesita clave.",
+  "model.unavailableOllama": "No se pudo contactar con el servidor de Ollama. Comprueba la dirección, que esté funcionando y la clave si la pide. Aun así puedes escribir el nombre de un modelo.",
+  "ollama.checking": "Buscando el servidor de Ollama…",
+  "ollama.running": "Servidor encontrado: {count} modelo(s) disponible(s).",
   "ollama.runningEmpty": "Ollama está funcionando pero aún no tiene modelos. En una terminal escribe «ollama pull llama3.2».",
-  "ollama.notRunning": "Ollama no está funcionando (o no está instalado). Ejecuta modelos en tu ordenador, sin clave.",
+  "ollama.notRunning": "Esa dirección no responde. Puede que Ollama no esté funcionando (o instalado), o que el servidor pida una clave.",
   "ollama.originsHint": "¿Está abierto y sigue sin encontrarse? En Windows, Ollama puede necesitar permitir esta app: define la variable OLLAMA_ORIGINS como tauri://localhost,http://tauri.localhost y reinicia Ollama.",
   "ollama.install": "Instalar Ollama",
   "ollama.recheck": "Comprobar de nuevo",
+  "providers.serverVerifyFailed": "No se pudo obtener ningún modelo de ese servidor. Comprueba la dirección y la clave, o añádelo igualmente.",
+  "providers.testConnection": "Probar conexión",
+  "providers.testing": "Preguntando al servidor… la primera respuesta puede tardar.",
+  "providers.testOk": "Funciona: {model} ha contestado.",
+  "providers.testFailed": "{model} no ha contestado: {error}",
+  "providers.optionalKey": "Clave API (solo si el servidor la pide)",
+  "providers.serverUrl": "Dirección del servidor",
+  "ollama.plainHttp": "Esta dirección usa http, así que la clave viaja sin cifrar. Usa https si el servidor lo ofrece.",
   "model.enterKey": "Introduce una clave de API para cargar la lista de modelos de este proveedor.",
 
   // ── Chat lab ───────────────────────────────────────────────────────

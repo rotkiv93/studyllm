@@ -5,6 +5,17 @@ A pull request that changes the app adds a `## X.Y.Z` section here and bumps the
 (`sh .github/version.sh set X.Y.Z`); merging it tags and publishes the release. Versions before 0.11.0
 are described on the [Releases page](https://github.com/rotkiv93/studyllm/releases).
 
+## 0.13.0
+
+- Ollama can now be on your computer or on a server. In **Providers**, pick **Ollama (local or remote)**,
+  type the server address and, if the server asks for one, an API key. OpenAI-compatible proxies in front
+  of Ollama, such as LiteLLM, work too. **Test connection** (under **Edit**) checks that the chosen
+  model really answers.
+- When a provider can't answer, the chat now shows what it said instead of claiming a rate limit, and a
+  refused request no longer blocks that provider for 30 seconds.
+- A reply with no text (for example a "thinking" model with a very short maximum length) now says so
+  instead of leaving an empty answer in the chat.
+
 ## 0.12.0
 
 - Math in answers now renders properly (KaTeX): `$E = mc^2$`, `$$\sum_i x_i$$`, `\(...\)` and `\[...\]`

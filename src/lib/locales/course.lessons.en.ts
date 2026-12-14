@@ -324,7 +324,7 @@ export const lessonsEn: Record<keyof typeof lessonsEs, string> = {
   "course.m8.b.ollamaSteps.i2.t": "Download a small model",
   "course.m8.b.ollamaSteps.i2.d": "In a terminal type «ollama pull llama3.2». It weighs a couple of gigabytes and fits on almost any machine.",
   "course.m8.b.ollamaSteps.i3.t": "Add it in the app",
-  "course.m8.b.ollamaSteps.i3.d": "Open Settings → Providers, pick «Ollama (local models)» and press Add. The app finds your installed models by itself.",
+  "course.m8.b.ollamaSteps.i3.d": "Open Settings → Providers, pick «Ollama (local or remote)» and press Add. The app finds your installed models by itself.",
   "course.m8.b.ollamaSteps.i4.t": "Try it from the app",
   "course.m8.b.ollamaSteps.i4.d": "Pick the Ollama model in the chat, ask something and switch off your wifi: it will still answer.",
 
